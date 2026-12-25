@@ -1,7 +1,7 @@
 export type TimePeriod = 'dawn' | 'afternoon' | 'dusk' | 'night';
 export type TimeMode = 'auto' | TimePeriod;
 export type WeatherMode = 'sunny' | 'rain' | 'breeze';
-export type SlotKind = 'sill' | 'hanging';
+export type SlotKind = 'sill' | 'stand' | 'hanging';
 export type PlantCategory = '观叶' | '花卉' | '多肉' | '木本';
 export type PotCategory = '雅致瓷盆' | '陶木器皿' | '悬吊花篮';
 
@@ -98,6 +98,7 @@ export interface GardenSaveState {
   weather: WeatherMode;
   soundEnabled: boolean;
   catPets: number;
+  claimedGoalIds: string[];
   lastSavedAt: number;
 }
 

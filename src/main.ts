@@ -38,7 +38,6 @@ function bootstrap(): void {
 
   const store = new GardenStore();
   initGameTooltips();
-  // Always respect browser autoplay policy: start muted on fresh page load
   if (store.state.soundEnabled) {
     store.state.soundEnabled = false;
   }
@@ -50,7 +49,6 @@ function bootstrap(): void {
   const drawer = new MarketDrawer(drawerRoot, store, sound, showToast);
 
   let zenMode = false;
-  let wateringMode = false;
 
   const hud = new HudController(hudRoot, store, sound, drawer, {
     onToggleZen: () => {
@@ -59,17 +57,8 @@ function bootstrap(): void {
       document.body.classList.toggle('zen-mode', zenMode);
       if (zenMode) {
         drawer.close();
-        wateringMode = false;
-        hud.wateringMode = false;
-        renderer.wateringMode = false;
         hud.render();
       }
-    },
-    onToggleWatering: () => {
-      wateringMode = !wateringMode;
-      hud.wateringMode = wateringMode;
-      renderer.wateringMode = wateringMode;
-      hud.render();
     },
     onToast: showToast,
   });
@@ -79,7 +68,6 @@ function bootstrap(): void {
     drawer.syncLiveState();
   });
 
-  // Welcome back offline summary toast if returning after a break
   if (store.offlineSummary) {
     const { elapsedSeconds, dewGained, stagesGrown } = store.offlineSummary;
     const parts: string[] = [`离开的 ${formatDuration(elapsedSeconds)} 里`];
@@ -88,14 +76,12 @@ function bootstrap(): void {
     showToast(parts.join('，'));
   }
 
-  // Canvas pointer hover & click interactions
+  // Canvas pointer hover & click interactions (dew & care visitors ALWAYS have strict top priority!)
   canvas.addEventListener('pointermove', (e) => {
     const hit = renderer.hitTest(e.clientX, e.clientY);
     renderer.hoveredSlotId = hit?.type === 'slot' ? hit.slotId : null;
     renderer.hoveredCat = hit?.type === 'cat';
-    if (!wateringMode) {
-      canvas.style.cursor = hit ? 'pointer' : 'default';
-    }
+    canvas.style.cursor = hit ? 'pointer' : 'default';
   });
 
   canvas.addEventListener('pointerleave', () => {
@@ -120,7 +106,10 @@ function bootstrap(): void {
       const { cleared, bonusDew } = store.clearCareEvent(hit.slotId);
       if (cleared) {
         sound.playDewPickup();
-        const label = cleared === 'ladybug' ? `送走小瓢虫 +${bonusDew} 露珠` : `拂去微尘 +${bonusDew} 露珠`;
+        const label =
+          cleared === 'ladybug'
+            ? `送走小瓢虫 +${bonusDew} 露珠`
+            : `拂去微尘 +${bonusDew} 露珠`;
         store.addFeedback(hit.x, hit.y - 10, label, '#fff6d4');
       }
       return;
@@ -129,33 +118,15 @@ function bootstrap(): void {
     if (hit.type === 'cat') {
       const { bonusDew } = store.petCat();
       sound.playCatPurr();
-      renderer.triggerCatHeartBurst(hit.x, hit.y);
+      renderer.triggerCatHeartBurst(hit.x, hit.y, store.state.weather);
       if (bonusDew > 0) {
-        store.addFeedback(hit.x + 14, hit.y - 44, `+${bonusDew} 阳光露珠`, '#fff3bf');
+        store.addFeedback(hit.x + 12, hit.y - 46, `+${bonusDew} 阳光露珠`, '#fff3bf');
       }
       return;
     }
 
-    if (hit.type === 'slot') {
-      if (wateringMode) {
-        const res = store.waterSlot(hit.slotId);
-        if (res.watered) {
-          sound.playWater();
-          store.addFeedback(
-            hit.x,
-            hit.y - 24,
-            res.bonusDew > 0 ? `滋润啦 +${res.bonusDew} 露珠` : '滋润啦',
-            '#d5f2ff',
-          );
-        } else {
-          showToast('这个空位还没有摆放花草哦');
-        }
-        return;
-      }
-
-      if (!zenMode) {
-        drawer.open('arrange', hit.slotId);
-      }
+    if (hit.type === 'slot' && !zenMode) {
+      drawer.open('arrange', hit.slotId);
     }
   });
 

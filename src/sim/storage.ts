@@ -58,11 +58,11 @@ export function createInitialState(): GardenSaveState {
   const now = Date.now();
   return {
     version: APP_VERSION,
-    dew: 60,
-    totalDewEarned: 60,
+    dew: 65,
+    totalDewEarned: 65,
     ownedPlantIds: ['sakura', 'sunflower', 'bear_paw', 'pothos'],
     ownedPotIds: ['blue_white', 'cat_cream', 'celadon_crackle', 'rattan_hanging'],
-    unlockedSlotIds: ['sill-1', 'sill-2', 'sill-3', 'sill-4', 'hang-1'],
+    unlockedSlotIds: ['sill-1', 'sill-2', 'sill-3', 'stand-1', 'hang-1'],
     placements: {
       'hang-1': {
         slotId: 'hang-1',
@@ -76,8 +76,8 @@ export function createInitialState(): GardenSaveState {
         careTimer: 70,
         plantedAt: now - 300_000,
       },
-      'sill-1': {
-        slotId: 'sill-1',
+      'stand-1': {
+        slotId: 'stand-1',
         plantId: 'sakura',
         potId: 'blue_white',
         growthProgress: 1.0,
@@ -88,6 +88,18 @@ export function createInitialState(): GardenSaveState {
         careTimer: 95,
         plantedAt: now - 400_000,
       },
+      'sill-1': {
+        slotId: 'sill-1',
+        plantId: 'pothos',
+        potId: 'celadon_crackle',
+        growthProgress: 0.72,
+        moisture: 0.41,
+        dewStored: 4,
+        dewFraction: 0.2,
+        careEvent: 'ladybug',
+        careTimer: 110,
+        plantedAt: now - 220_000,
+      },
       'sill-2': {
         slotId: 'sill-2',
         plantId: 'sunflower',
@@ -96,7 +108,7 @@ export function createInitialState(): GardenSaveState {
         moisture: 0.72,
         dewStored: 6,
         dewFraction: 0.6,
-        careEvent: 'ladybug',
+        careEvent: null,
         careTimer: 120,
         plantedAt: now - 350_000,
       },
@@ -105,7 +117,7 @@ export function createInitialState(): GardenSaveState {
         plantId: 'bear_paw',
         potId: 'celadon_crackle',
         growthProgress: 0.88,
-        moisture: 0.42,
+        moisture: 0.38,
         dewStored: 3,
         dewFraction: 0.2,
         careEvent: null,
@@ -117,6 +129,7 @@ export function createInitialState(): GardenSaveState {
     weather: 'sunny',
     soundEnabled: false,
     catPets: 0,
+    claimedGoalIds: [],
     lastSavedAt: now,
   };
 }
@@ -177,6 +190,10 @@ export function loadGardenState(): GardenSaveState {
       Object.assign(placements, fallback.placements);
     }
 
+    const claimedGoalIds = Array.isArray(parsed.claimedGoalIds)
+      ? parsed.claimedGoalIds.filter((id): id is string => typeof id === 'string')
+      : [];
+
     return {
       ...fallback,
       ...parsed,
@@ -185,6 +202,7 @@ export function loadGardenState(): GardenSaveState {
       ownedPotIds,
       unlockedSlotIds,
       placements,
+      claimedGoalIds,
       lastSavedAt:
         typeof parsed.lastSavedAt === 'number' ? parsed.lastSavedAt : Date.now(),
     };

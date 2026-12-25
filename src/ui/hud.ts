@@ -6,7 +6,6 @@ import type { DrawerTab, MarketDrawer } from './marketDrawer';
 
 export interface HudCallbacks {
   onToggleZen: () => void;
-  onToggleWatering: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -16,7 +15,6 @@ export class HudController {
   private sound: GardenSoundscape;
   private drawer: MarketDrawer;
   private callbacks: HudCallbacks;
-  wateringMode = false;
 
   constructor(
     root: HTMLElement,
@@ -38,13 +36,13 @@ export class HudController {
   render(): void {
     const harvestable = this.store.getTotalHarvestableDew();
     const thirsty = this.store.getThirstyCount();
+    const claimableGoals = this.store.getClaimableGoalCount();
     const timeMode = this.store.state.timeMode;
     const weather = this.store.state.weather;
     const soundOn = this.store.state.soundEnabled;
     const activePeriod = this.store.getActiveTimePeriod();
 
     document.body.classList.toggle('theme-night', activePeriod === 'night');
-    document.body.classList.toggle('watering-cursor', this.wateringMode);
 
     const timeOptions: Array<{ id: TimeMode; label: string }> = [
       { id: 'auto', label: '自动' },
@@ -60,6 +58,10 @@ export class HudController {
       { id: 'breeze', label: '微风' },
     ];
 
+    const hasEmptyUnlocked = this.store.state.unlockedSlotIds.some(
+      (id) => !this.store.state.placements[id],
+    );
+
     this.root.innerHTML = `
       <div class="hud-layer">
         <header class="hud-top">
@@ -74,7 +76,7 @@ export class HudController {
             </div>
             ${
               harvestable > 0
-                ? `<button class="glass-pill harvest-btn" data-action="harvest-all">一键收获 +${harvestable}</button>`
+                ? `<button class="glass-pill harvest-btn" data-action="harvest-all" data-tip="一键收获全部露珠并轻拂小访客">一键收获 +${harvestable}</button>`
                 : ''
             }
           </div>
@@ -107,19 +109,20 @@ export class HudController {
           </div>
         </header>
 
-        ${
-          this.wateringMode
-            ? `<div class="dock-hint">浇水壶已拿起 · 点击任意花盆即可洒水润土（再点一次放下）</div>`
-            : ''
-        }
-
         <nav class="hud-dock" aria-label="花园工具栏">
-          <button class="dock-btn ${this.wateringMode ? 'active' : ''}" data-action="water-mode" data-tip="拿起浇水壶给窗台花草洒水">
-            <span>浇水壶</span>
-            ${thirsty > 0 ? `<span class="dock-badge" data-tip="需要润土的植物">${thirsty}</span>` : ''}
+          <button class="dock-btn ${thirsty > 0 ? 'water-ready' : 'water-done'}" data-action="water-all" data-tip="一键为所有窗台花草柔和洒水润土">
+            <span>${thirsty > 0 ? '一键浇水' : '已润泽'}</span>
+            ${thirsty > 0 ? `<span class="dock-badge">${thirsty}</span>` : ''}
+          </button>
+          <button class="dock-btn" data-action="auto-fill" data-tip="${hasEmptyUnlocked ? '一键用已藏花草与花盆填满所有空位' : '一键随心换一组错落混搭'}">
+            <span>${hasEmptyUnlocked ? '一键摆满' : '随心换搭'}</span>
           </button>
           <button class="dock-btn" data-action="open-drawer" data-tab="plants" data-tip="逛一逛花草坊与花盆阁">花市</button>
-          <button class="dock-btn" data-action="open-drawer" data-tab="arrange" data-tip="自由换盆与调整摆放位置">换盆整理</button>
+          <button class="dock-btn" data-action="open-drawer" data-tab="notes" data-tip="查看窗台手记收集目标并领取露珠">
+            <span>手记</span>
+            ${claimableGoals > 0 ? `<span class="dock-badge gold-badge">${claimableGoals}</span>` : ''}
+          </button>
+          <button class="dock-btn" data-action="open-drawer" data-tab="arrange" data-tip="即时换盆与调整摆放位置">换盆</button>
         </nav>
       </div>
 
@@ -134,10 +137,34 @@ export class HudController {
 
     switch (action) {
       case 'harvest-all': {
-        const gained = this.store.harvestAll();
-        if (gained > 0) {
+        const { dewTotal, careCount } = this.store.harvestAll();
+        if (dewTotal > 0) {
           this.sound.playDewPickup();
-          this.callbacks.onToast(`收获了 ${gained} 滴阳光露珠`);
+          const extra = careCount > 0 ? `，顺手送走了 ${careCount} 位小访客` : '';
+          this.callbacks.onToast(`收获了 ${dewTotal} 滴阳光露珠${extra}`);
+        }
+        break;
+      }
+      case 'water-all': {
+        const { count, bonusDew } = this.store.waterAll();
+        if (count > 0) {
+          this.sound.playWater();
+          const bonusTxt = bonusDew > 0 ? ` · +${bonusDew} 露珠` : '';
+          this.callbacks.onToast(`为 ${count} 盆花草细细洒了水${bonusTxt}`);
+        } else {
+          this.callbacks.onToast('所有花盆的土壤都很湿润啦～');
+        }
+        break;
+      }
+      case 'auto-fill': {
+        const res = this.store.autoFillOrShuffle();
+        if (res.affected > 0) {
+          this.sound.playPlacePot();
+          this.callbacks.onToast(
+            res.mode === 'filled'
+              ? `已为你摆满 ${res.affected} 处空位，窗台焕然一新`
+              : `已随心换好一组新的满窗搭配`,
+          );
         }
         break;
       }
@@ -164,9 +191,6 @@ export class HudController {
       }
       case 'zen':
         this.callbacks.onToggleZen();
-        break;
-      case 'water-mode':
-        this.callbacks.onToggleWatering();
         break;
       case 'open-drawer': {
         const tab = (btn.dataset.tab as DrawerTab | undefined) ?? 'plants';

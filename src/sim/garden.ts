@@ -1,6 +1,7 @@
+import { JOURNAL_GOALS } from '../data/journal';
 import { PLANT_MAP } from '../data/plants';
 import { POT_MAP } from '../data/pots';
-import { SLOT_MAP } from '../data/slots';
+import { SLOT_MAP, SLOTS } from '../data/slots';
 import {
   getGrowthStage,
   type GardenSaveState,
@@ -42,6 +43,7 @@ export class GardenStore {
   private saveCooldown = 0;
   private catPetCooldown = 0;
   private nextFeedbackId = 1;
+  private shuffleSeed = 0;
   feedbacks: FloatingFeedback[] = [];
 
   constructor() {
@@ -64,10 +66,13 @@ export class GardenStore {
       : this.state.timeMode;
   }
 
+  /** Total harvestable dew including floating bubbles + gentle care visitors */
   getTotalHarvestableDew(): number {
     let sum = 0;
     for (const p of Object.values(this.state.placements)) {
       sum += Math.floor(p.dewStored);
+      if (p.careEvent === 'ladybug') sum += 8;
+      else if (p.careEvent === 'dust') sum += 6;
     }
     return sum;
   }
@@ -75,7 +80,24 @@ export class GardenStore {
   getThirstyCount(): number {
     let count = 0;
     for (const p of Object.values(this.state.placements)) {
-      if (p.moisture < 0.45) count++;
+      if (p.moisture < 0.72) count++;
+    }
+    return count;
+  }
+
+  getFullBloomCount(): number {
+    let count = 0;
+    for (const p of Object.values(this.state.placements)) {
+      if (getGrowthStage(p.growthProgress) >= 3) count++;
+    }
+    return count;
+  }
+
+  getClaimableGoalCount(): number {
+    let count = 0;
+    for (const goal of JOURNAL_GOALS) {
+      if (this.state.claimedGoalIds.includes(goal.id)) continue;
+      if (goal.check(this.state).done) count++;
     }
     return count;
   }
@@ -88,7 +110,7 @@ export class GardenStore {
       text,
       color,
       life: 0,
-      maxLife: 1.5,
+      maxLife: 1.6,
     });
   }
 
@@ -111,7 +133,6 @@ export class GardenStore {
       const avgMoisture = Math.max(0.15, placement.moisture - moistureLoss * 0.5);
       placement.moisture = Math.max(0.12, placement.moisture - moistureLoss);
 
-      // Zero-stress idle: dry plants never die, just grow gently slower (48% speed)
       const growthFactor = 0.48 + 0.52 * avgMoisture;
       const deltaGrowth = (elapsed / plant.growthSeconds) * growthFactor;
       placement.growthProgress = Math.min(1, placement.growthProgress + deltaGrowth);
@@ -171,13 +192,11 @@ export class GardenStore {
         p.bounceAnim = Math.max(0, p.bounceAnim - safeDt * 2.4);
       }
 
-      // Gentle moisture decay (rain slows evaporation)
       const dryRate = isRaining ? 0.00035 : 0.0011;
-      const prevThirsty = p.moisture < 0.45;
+      const prevThirsty = p.moisture < 0.72;
       p.moisture = Math.max(0.12, p.moisture - dryRate * safeDt);
-      if (prevThirsty !== (p.moisture < 0.45)) uiDirty = true;
+      if (prevThirsty !== (p.moisture < 0.72)) uiDirty = true;
 
-      // Growth progression
       const prevStage = getGrowthStage(p.growthProgress);
       if (p.growthProgress < 1) {
         const growthFactor = (0.48 + 0.52 * p.moisture) * sunBonus;
@@ -191,7 +210,6 @@ export class GardenStore {
         }
       }
 
-      // Dew generation
       const stage = getGrowthStage(p.growthProgress);
       const stageMultiplier = [0.35, 0.6, 0.85, 1.0][stage];
       const maxCap = Math.round(plant.dewRate * 6);
@@ -207,11 +225,10 @@ export class GardenStore {
         }
       }
 
-      // Occasional gentle care event (ladybug or dust tuft)
       if (!p.careEvent && stage >= 1) {
         p.careTimer -= safeDt;
         if (p.careTimer <= 0) {
-          p.careEvent = Math.random() < 0.55 ? 'ladybug' : 'dust';
+          p.careEvent = Math.random() < 0.58 ? 'ladybug' : 'dust';
           p.careTimer = 85 + Math.random() * 90;
           uiDirty = true;
         }
@@ -241,23 +258,32 @@ export class GardenStore {
     return amount;
   }
 
-  harvestAll(): number {
-    let total = 0;
+  /** One-click harvest: collects all floating dew bubbles AND clears gentle care visitors in one sweep */
+  harvestAll(): { dewTotal: number; careCount: number } {
+    let dewTotal = 0;
+    let careCount = 0;
     for (const p of Object.values(this.state.placements)) {
       const amount = Math.floor(p.dewStored);
       if (amount > 0) {
         p.dewStored -= amount;
-        p.bounceAnim = 0.6;
-        total += amount;
+        p.bounceAnim = 0.65;
+        dewTotal += amount;
+      }
+      if (p.careEvent) {
+        dewTotal += p.careEvent === 'ladybug' ? 8 : 6;
+        p.careEvent = null;
+        p.careTimer = 95 + Math.random() * 85;
+        p.bounceAnim = 0.85;
+        careCount += 1;
       }
     }
-    if (total > 0) {
-      this.state.dew += total;
-      this.state.totalDewEarned += total;
+    if (dewTotal > 0) {
+      this.state.dew += dewTotal;
+      this.state.totalDewEarned += dewTotal;
       saveGardenState(this.state);
       this.emit();
     }
-    return total;
+    return { dewTotal, careCount };
   }
 
   waterSlot(slotId: string): { watered: boolean; bonusDew: number } {
@@ -265,10 +291,10 @@ export class GardenStore {
     if (!p) return { watered: false, bonusDew: 0 };
     const wasThirsty = p.moisture < 0.78;
     p.moisture = 1.0;
-    p.waterSparkle = 1.8;
+    p.waterSparkle = 1.9;
     p.bounceAnim = 0.9;
     if (p.growthProgress < 1) {
-      p.growthProgress = Math.min(1, p.growthProgress + 0.045);
+      p.growthProgress = Math.min(1, p.growthProgress + 0.05);
     }
     const bonusDew = wasThirsty ? 2 : 0;
     if (bonusDew > 0) {
@@ -278,6 +304,154 @@ export class GardenStore {
     saveGardenState(this.state);
     this.emit();
     return { watered: true, bonusDew };
+  }
+
+  /** One-click watering: refreshes every placed plant with gentle rain sparkles & dew bonuses */
+  waterAll(): { count: number; bonusDew: number } {
+    const placements = Object.values(this.state.placements);
+    if (placements.length === 0) return { count: 0, bonusDew: 0 };
+
+    let count = 0;
+    let bonusDew = 0;
+    for (const p of placements) {
+      const needsWater = p.moisture < 0.95;
+      if (!needsWater) continue;
+      const wasThirsty = p.moisture < 0.78;
+      p.moisture = 1.0;
+      p.waterSparkle = 2.1;
+      p.bounceAnim = 0.9;
+      if (p.growthProgress < 1) {
+        p.growthProgress = Math.min(1, p.growthProgress + 0.055);
+      }
+      if (wasThirsty) bonusDew += 2;
+      count += 1;
+    }
+
+    if (count > 0) {
+      if (bonusDew > 0) {
+        this.state.dew += bonusDew;
+        this.state.totalDewEarned += bonusDew;
+      }
+      saveGardenState(this.state);
+      this.emit();
+    }
+    return { count, bonusDew };
+  }
+
+  /**
+   * Effortless one-click arrangement:
+   * - If any unlocked slots are empty: fills all empty unlocked slots with varied owned plants & pots.
+   * - If all unlocked slots are already filled: refreshes a cozy varied arrangement across unlocked slots
+   *   (preserving progress for any slot that keeps the same plant species!).
+   */
+  autoFillOrShuffle(): { mode: 'filled' | 'shuffled'; affected: number } {
+    const unlocked = SLOTS.filter((s) => this.state.unlockedSlotIds.includes(s.id));
+    const ownedPlants = this.state.ownedPlantIds.filter((id) => Boolean(PLANT_MAP[id]));
+    const ownedPots = this.state.ownedPotIds.filter((id) => Boolean(POT_MAP[id]));
+    if (unlocked.length === 0 || ownedPlants.length === 0 || ownedPots.length === 0) {
+      return { mode: 'filled', affected: 0 };
+    }
+
+    const emptySlots = unlocked.filter((s) => !this.state.placements[s.id]);
+    const targetSlots = emptySlots.length > 0 ? emptySlots : unlocked;
+    const mode: 'filled' | 'shuffled' = emptySlots.length > 0 ? 'filled' : 'shuffled';
+
+    this.shuffleSeed += 1;
+    const usedPlants = new Set(
+      mode === 'filled' ? Object.values(this.state.placements).map((p) => p.plantId) : [],
+    );
+    const usedPots = new Set(
+      mode === 'filled' ? Object.values(this.state.placements).map((p) => p.potId) : [],
+    );
+
+    let pIdx = this.shuffleSeed % ownedPlants.length;
+    let potIdx = (this.shuffleSeed * 2 + 1) % ownedPots.length;
+
+    const pickPlant = (isHanging: boolean): string => {
+      if (isHanging && ownedPlants.includes('pothos') && !usedPlants.has('pothos')) {
+        usedPlants.add('pothos');
+        return 'pothos';
+      }
+      for (let i = 0; i < ownedPlants.length; i++) {
+        const cand = ownedPlants[(pIdx + i) % ownedPlants.length];
+        if (!usedPlants.has(cand)) {
+          pIdx = (pIdx + i + 1) % ownedPlants.length;
+          usedPlants.add(cand);
+          return cand;
+        }
+      }
+      const fallback = ownedPlants[pIdx % ownedPlants.length];
+      pIdx = (pIdx + 1) % ownedPlants.length;
+      return fallback;
+    };
+
+    const pickPot = (isHanging: boolean): string => {
+      if (isHanging && ownedPots.includes('rattan_hanging') && !usedPots.has('rattan_hanging')) {
+        usedPots.add('rattan_hanging');
+        return 'rattan_hanging';
+      }
+      for (let i = 0; i < ownedPots.length; i++) {
+        const cand = ownedPots[(potIdx + i) % ownedPots.length];
+        if (!usedPots.has(cand)) {
+          potIdx = (potIdx + i + 1) % ownedPots.length;
+          usedPots.add(cand);
+          return cand;
+        }
+      }
+      const fallback = ownedPots[potIdx % ownedPots.length];
+      potIdx = (potIdx + 1) % ownedPots.length;
+      return fallback;
+    };
+
+    // Process hanging slots first so pothos & rattan basket naturally pair upstairs
+    const orderedTargets = [
+      ...targetSlots.filter((s) => s.kind === 'hanging'),
+      ...targetSlots.filter((s) => s.kind !== 'hanging'),
+    ];
+
+    for (const slot of orderedTargets) {
+      const plantId = pickPlant(slot.kind === 'hanging');
+      const potId = pickPot(slot.kind === 'hanging');
+      const existing = this.state.placements[slot.id];
+
+      if (existing && existing.plantId === plantId) {
+        this.state.placements[slot.id] = {
+          ...existing,
+          potId,
+          bounceAnim: 0.9,
+        };
+      } else {
+        this.state.placements[slot.id] = {
+          slotId: slot.id,
+          plantId,
+          potId,
+          growthProgress: existing ? Math.max(0.45, existing.growthProgress) : 0.35,
+          moisture: 0.94,
+          dewStored: existing ? existing.dewStored : 0,
+          dewFraction: 0,
+          careEvent: null,
+          careTimer: 55 + Math.random() * 60,
+          plantedAt: Date.now(),
+          bounceAnim: 1.0,
+        };
+      }
+    }
+
+    saveGardenState(this.state);
+    this.emit();
+    return { mode, affected: orderedTargets.length };
+  }
+
+  claimJournalGoal(goalId: string): number {
+    if (this.state.claimedGoalIds.includes(goalId)) return 0;
+    const goal = JOURNAL_GOALS.find((g) => g.id === goalId);
+    if (!goal || !goal.check(this.state).done) return 0;
+    this.state.claimedGoalIds.push(goalId);
+    this.state.dew += goal.rewardDew;
+    this.state.totalDewEarned += goal.rewardDew;
+    saveGardenState(this.state);
+    this.emit();
+    return goal.rewardDew;
   }
 
   clearCareEvent(slotId: string): { cleared: 'dust' | 'ladybug' | null; bonusDew: number } {
@@ -360,8 +534,8 @@ export class GardenStore {
           slotId,
           plantId,
           potId,
-          growthProgress: 0.14,
-          moisture: 0.92,
+          growthProgress: 0.16,
+          moisture: 0.94,
           dewStored: 0,
           dewFraction: 0,
           careEvent: null,

@@ -15,12 +15,22 @@ export interface PlantRenderOptions {
   nightMix?: number;
   /** Rim half-width of the hosting pot (used to adapt trailing crown fit naturally!) */
   potRimHalfW?: number;
-  /** Optional gentle care event */
-  careEvent?: CareEventKind | null;
-  /** Optional water sparkle animation (0..1.8) */
+  /** Optional water sparkle animation (0..2.1) */
   waterSparkle?: number;
   /** Optional gentle bounce animation (0..1) */
   bounce?: number;
+}
+
+export interface PlantDrawBounds {
+  /** Local Y of the top edge of the plant canopy relative to soil origin (0, 0) */
+  topY: number;
+  /** Local Y of the visual center of the leaf crown relative to soil origin (0, 0) */
+  crownCenterY: number;
+  /** Half-width of the rendered leaf crown */
+  canopyHalfW: number;
+  /** Recommended local (x, y) for care visitor (ladybug / dust puff) resting cleanly on the crown */
+  careLocalX: number;
+  careLocalY: number;
 }
 
 /**
@@ -32,9 +42,7 @@ const TRIM_PAD = 4;
 
 /**
  * Draws a pure standalone hand-painted watercolor plant PNG anchored at (x, y) — the pot's soil center.
- * - Upright plants root gently inside the soil (occluded cleanly in front by `drawPotFrontLip`).
- * - Trailing plants (`trailing: true`) adapt smoothly to the hosting pot's rim width and drape
- *   organically IN FRONT of the pot body with zero hard cuts.
+ * Returns exact visual canopy bounds so dew bubbles and care visitors anchor tightly to the real foliage.
  */
 export function drawPlant(
   ctx: CanvasRenderingContext2D,
@@ -42,20 +50,19 @@ export function drawPlant(
   x: number,
   y: number,
   opts: PlantRenderOptions,
-): void {
+): PlantDrawBounds {
   const stage = getGrowthStage(opts.growthProgress);
   const stageScale = STAGE_SCALES[stage];
   const img = getPlantImage(plant.plantImagePath);
 
   const sway =
-    Math.sin(opts.time * 1.4 + opts.phase) * 0.032 * opts.windStrength +
-    Math.sin(opts.time * 2.5 + opts.phase * 1.6) * 0.011 * opts.windStrength;
+    Math.sin(opts.time * 1.4 + opts.phase) * 0.03 * opts.windStrength +
+    Math.sin(opts.time * 2.5 + opts.phase * 1.6) * 0.01 * opts.windStrength;
   const bounceScale = opts.bounce ? 1 + Math.sin(opts.bounce * Math.PI) * 0.065 : 1;
 
   const contentH = Math.max(1, plant.naturalHeight - TRIM_PAD * 2);
   let effectiveScale = opts.scale * stageScale;
 
-  // Trailing plants adapt subtly to hosting pot rim width so vines hug any pot harmoniously
   if (plant.trailing && opts.potRimHalfW) {
     const targetRim = 41 * opts.scale;
     const rimAdapt = Math.max(0.88, Math.min(1.14, opts.potRimHalfW / Math.max(1, targetRim)));
@@ -83,7 +90,6 @@ export function drawPlant(
 
   let drawTopY: number;
   if (plant.trailing) {
-    // Anchor crown base right onto soil center while cascading vines flow freely below!
     const anchorFromTop = plant.anchorFromTopRatio ?? 0.34;
     drawTopY = -drawH * anchorFromTop;
   } else {
@@ -97,76 +103,89 @@ export function drawPlant(
     ctx.drawImage(img, -drawW * 0.5, drawTopY, drawW, drawH);
   }
 
-  if (opts.careEvent && stage >= 1) {
-    const careY = plant.trailing ? drawTopY + drawH * 0.3 : drawTopY + drawH * 0.52;
-    drawCareEvent(ctx, opts.careEvent, opts.scale, opts.time, opts.phase, careY);
-  }
-
   if (opts.waterSparkle && opts.waterSparkle > 0) {
-    drawWaterSparkles(ctx, opts.scale, opts.waterSparkle, opts.time);
+    drawWaterSparkles(ctx, opts.scale, opts.waterSparkle, opts.time, drawTopY);
   }
 
   ctx.restore();
+
+  const visibleTopY = drawTopY + TRIM_PAD * pxScale;
+  const crownCenterY = plant.trailing ? visibleTopY + drawH * 0.2 : visibleTopY + drawH * 0.38;
+  const careLocalX = Math.min(drawW * 0.28, 34 * opts.scale);
+  const careLocalY = plant.trailing ? visibleTopY + drawH * 0.16 : visibleTopY + drawH * 0.34;
+
+  return {
+    topY: visibleTopY,
+    crownCenterY,
+    canopyHalfW: drawW * 0.44,
+    careLocalX,
+    careLocalY,
+  };
 }
 
-/** Gentle interactive care visitor: cute hand-inked seven-spot ladybug or fluffy warm dust puff */
-function drawCareEvent(
+/**
+ * Draws the interactive care visitor (hand-inked seven-spot ladybug or fluffy dust puff)
+ * at exact screen coordinates so its visual badge and high-priority hit target match 1:1.
+ */
+export function drawCareVisitorBadge(
   ctx: CanvasRenderingContext2D,
   kind: CareEventKind,
+  x: number,
+  y: number,
   s: number,
   time: number,
   phase: number,
-  baseY: number,
 ): void {
   const bob = Math.sin(time * 2.8 + phase) * 2.6 * s;
-  const cx = 22 * s;
-  const cy = baseY + bob;
-  const lw = Math.max(1.2, 1.5 * s);
+  const lw = Math.max(1.25, 1.55 * s);
 
   ctx.save();
-  ctx.translate(cx, cy);
+  ctx.translate(x, y + bob);
 
-  ctx.fillStyle = 'rgba(255, 248, 220, 0.62)';
+  // Soft warm parchment invitation ring so it stands out cleanly against foliage & night sky
+  ctx.fillStyle = 'rgba(255, 249, 224, 0.82)';
   ctx.beginPath();
-  ctx.arc(0, 0, 12 * s, 0, Math.PI * 2);
+  ctx.arc(0, 0, 14.5 * s, 0, Math.PI * 2);
   ctx.fill();
+  setInkStroke(ctx, 1.45 * s, 'rgba(92, 71, 56, 0.55)');
+  ctx.stroke();
 
   if (kind === 'ladybug') {
     ctx.rotate(Math.sin(time * 2.2) * 0.16);
     ctx.fillStyle = '#df6f64';
     ctx.beginPath();
-    ctx.ellipse(0, 0, 6.4 * s, 7.4 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0.8 * s, 6.8 * s, 7.8 * s, 0, 0, Math.PI * 2);
     ctx.fill();
     setInkStroke(ctx, lw, INK_DARK);
     ctx.stroke();
 
     ctx.fillStyle = INK_DARK;
     ctx.beginPath();
-    ctx.arc(0, -6.4 * s, 3.1 * s, 0, Math.PI * 2);
+    ctx.arc(0, -6.0 * s, 3.2 * s, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(0, -4.5 * s);
-    ctx.lineTo(0, 7.0 * s);
+    ctx.moveTo(0, -4.2 * s);
+    ctx.lineTo(0, 7.6 * s);
     ctx.stroke();
 
     for (const [dx, dy] of [
-      [-2.6, -1],
-      [2.6, -1],
-      [-2.3, 2.8],
-      [2.3, 2.8],
+      [-2.8, -0.5],
+      [2.8, -0.5],
+      [-2.4, 3.2],
+      [2.4, 3.2],
     ]) {
       ctx.beginPath();
-      ctx.arc(dx * s, dy * s, 1.2 * s, 0, Math.PI * 2);
+      ctx.arc(dx * s, dy * s, 1.25 * s, 0, Math.PI * 2);
       ctx.fill();
     }
   } else {
-    ctx.fillStyle = '#efe5d2';
+    ctx.fillStyle = '#f3ebd8';
     setInkStroke(ctx, lw * 0.85, INK_MID);
     for (const [dx, dy, dr] of [
-      [-4, 1, 4.6],
-      [1, -2, 5.4],
-      [5, 2, 4.2],
-      [0, 3, 4.5],
+      [-4.2, 1, 4.8],
+      [1, -2.2, 5.5],
+      [5.2, 2, 4.4],
+      [0, 3.2, 4.7],
     ]) {
       ctx.beginPath();
       ctx.arc(dx * s, dy * s, dr * s, 0, Math.PI * 2);
@@ -182,19 +201,20 @@ function drawWaterSparkles(
   s: number,
   remaining: number,
   time: number,
+  canopyTopY: number,
 ): void {
   const alpha = Math.min(1, remaining / 0.8);
   ctx.save();
-  for (let i = 0; i < 8; i++) {
-    const progress = (1.8 - remaining + i * 0.14) % 1.2;
-    const dx = Math.sin(i * 1.9 + time) * 28 * s;
-    const dy = (-96 + progress * 82) * s;
+  for (let i = 0; i < 9; i++) {
+    const progress = (2.1 - remaining + i * 0.14) % 1.2;
+    const dx = Math.sin(i * 1.9 + time * 1.6) * 32 * s;
+    const dy = canopyTopY - 12 * s + progress * 92 * s;
     const a = Math.max(0, alpha * (1 - progress / 1.25));
-    ctx.fillStyle = `rgba(166, 214, 232, ${a})`;
+    ctx.fillStyle = `rgba(166, 218, 238, ${a})`;
     ctx.strokeStyle = `rgba(78, 59, 46, ${a * 0.65})`;
     ctx.lineWidth = 1.15 * s;
     ctx.beginPath();
-    ctx.ellipse(dx, dy, 3.0 * s, 4.6 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(dx, dy, 3.1 * s, 4.8 * s, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }

@@ -1,4 +1,5 @@
 import type { GardenSoundscape } from '../audio/soundscape';
+import { JOURNAL_GOALS } from '../data/journal';
 import { PLANT_MAP, PLANTS } from '../data/plants';
 import { POT_MAP, POTS } from '../data/pots';
 import { SLOT_MAP, SLOTS } from '../data/slots';
@@ -14,7 +15,7 @@ import {
   type PotCategory,
 } from '../types';
 
-export type DrawerTab = 'plants' | 'pots' | 'slots' | 'arrange';
+export type DrawerTab = 'plants' | 'pots' | 'slots' | 'arrange' | 'notes';
 
 const PLANT_GROUPS: Array<{ cat: PlantCategory; label: string }> = [
   { cat: '花卉', label: '花卉 · 芬芳繁花' },
@@ -38,13 +39,11 @@ export class MarketDrawer {
   private isOpen = false;
   private activeTab: DrawerTab = 'plants';
 
-  // Collapsible category state for 花草坊 & 花盆阁
   private plantFilter: '全部' | PlantCategory = '全部';
   private potFilter: '全部' | PotCategory = '全部';
   private openPlantGroups = new Set<PlantCategory>(['花卉', '观叶', '多肉', '木本']);
   private openPotGroups = new Set<PotCategory>(['雅致瓷盆', '陶木器皿', '悬吊花篮']);
 
-  // Repot / Arrange studio state with mutually-exclusive dropdown pickers
   private selectedSlotId = 'sill-1';
   private draftPlantId = 'sakura';
   private draftPotId = 'blue_white';
@@ -108,7 +107,6 @@ export class MarketDrawer {
     }
   }
 
-  /** Lightweight live update on background dew/growth ticks without resetting scroll or dropping clicks */
   syncLiveState(): void {
     if (!this.isOpen) return;
     const dewEl = this.root.querySelector<HTMLElement>('.drawer-dew-val');
@@ -126,16 +124,18 @@ export class MarketDrawer {
       return;
     }
 
-    const tabs: Array<{ id: DrawerTab; label: string }> = [
+    const claimable = this.store.getClaimableGoalCount();
+    const tabs: Array<{ id: DrawerTab; label: string; dot?: number }> = [
       { id: 'plants', label: '花草坊' },
       { id: 'pots', label: '花盆阁' },
-      { id: 'slots', label: '窗台扩建' },
-      { id: 'arrange', label: '换盆整理' },
+      { id: 'slots', label: '扩建' },
+      { id: 'arrange', label: '换盆' },
+      { id: 'notes', label: '手记', dot: claimable },
     ];
 
     this.root.innerHTML = `
       <div class="drawer-backdrop open" data-action="close"></div>
-      <aside class="market-drawer open" role="dialog" aria-label="拾光花市与窗台整理">
+      <aside class="market-drawer open" role="dialog" aria-label="拾光花市与窗台手记">
         <div class="drawer-header">
           <div class="drawer-title-wrap">
             <h2 class="drawer-title">拾光花市</h2>
@@ -143,11 +143,14 @@ export class MarketDrawer {
           </div>
           <button class="drawer-close" data-action="close" data-tip="关闭花市">×</button>
         </div>
-        <div class="drawer-tabs">
+        <div class="drawer-tabs drawer-tabs-5">
           ${tabs
             .map(
               (t) =>
-                `<button class="tab-btn ${this.activeTab === t.id ? 'active' : ''}" data-action="tab" data-tab="${t.id}">${t.label}</button>`,
+                `<button class="tab-btn ${this.activeTab === t.id ? 'active' : ''}" data-action="tab" data-tab="${t.id}">
+                  <span>${t.label}</span>
+                  ${t.dot && t.dot > 0 ? `<span class="tab-dot">${t.dot}</span>` : ''}
+                </button>`,
             )
             .join('')}
         </div>
@@ -172,6 +175,8 @@ export class MarketDrawer {
         return this.renderSlotsTab();
       case 'arrange':
         return this.renderArrangeTab();
+      case 'notes':
+        return this.renderNotesTab();
     }
   }
 
@@ -343,7 +348,11 @@ export class MarketDrawer {
   }
 
   private renderSlotsTab(): string {
+    const unlockedCount = this.store.state.unlockedSlotIds.length;
     return `
+      <div class="notes-intro">
+        已解锁 <strong>${unlockedCount}/${SLOTS.length}</strong> 处窗台、木质花架与吊篮位，解锁后可用「一键摆满」轻松打造满窗花园。
+      </div>
       <div class="slot-list">
         ${SLOTS.map((slot) => {
           const unlocked = this.store.state.unlockedSlotIds.includes(slot.id);
@@ -360,14 +369,14 @@ export class MarketDrawer {
                     unlocked
                       ? plantName
                         ? `当前摆放：${plantName} · ${potName}`
-                        : '已解锁 · 空置中，可随时摆放花草'
-                      : '解锁后可摆放任意已收藏的花草与花盆组合'
+                        : '已解锁 · 空置中，点选即可即时摆上'
+                      : '解锁后即可增添一处错落摆放空间'
                   }
                 </div>
               </div>
               ${
                 unlocked
-                  ? `<button class="chip-btn active" data-action="goto-slot" data-slot="${slot.id}">整理</button>`
+                  ? `<button class="chip-btn active" data-action="goto-slot" data-slot="${slot.id}">换盆</button>`
                   : `<button class="action-btn" style="width:auto;padding:7px 14px;" data-action="unlock-slot" data-slot="${slot.id}" ${canAfford ? '' : 'disabled'}>扩建 · ${slot.unlockCost} 露珠</button>`
               }
             </div>
@@ -410,7 +419,10 @@ export class MarketDrawer {
     const potOpen = this.activePicker === 'pot';
 
     return `
-      <div class="section-label">选择窗台位置（点击主画面花盆也可直达）</div>
+      <div class="arrange-top-bar">
+        <span class="section-label" style="margin:0;">点选花草或花盆即刻生效，无需额外确认</span>
+        <button class="collapse-toggle-btn" data-action="drawer-auto-fill">一键随心摆满</button>
+      </div>
       <div class="slot-selector-grid">
         ${unlockedSlots
           .map(
@@ -439,12 +451,12 @@ export class MarketDrawer {
           </div>
           <div class="bar-track"><div class="bar-fill water" style="width:${Math.round(placement.moisture * 100)}%"></div></div>
           <div class="repot-actions">
-            <button class="action-btn" data-action="water-current">立刻浇水润土</button>
-            <button class="chip-btn" data-action="clear-slot">收起清空</button>
+            <button class="action-btn" data-action="water-current">顺手润土</button>
+            <button class="chip-btn" data-action="clear-slot">收起空出</button>
           </div>
         </div>
       `
-          : `<div class="repot-status-card"><div class="slot-row-sub">此位置暂未摆放植物，在下方下拉挑选花草与花盆自由组合吧。</div></div>`
+          : `<div class="repot-status-card"><div class="slot-row-sub">此位置暂未摆放花草，点击下方任意花草或花盆即刻摆上窗台。</div></div>`
       }
 
       <div class="pair-preview-card">
@@ -452,9 +464,9 @@ export class MarketDrawer {
           <canvas class="pair-preview-canvas" width="220" height="220" aria-label="实时搭配预览"></canvas>
         </div>
         <div class="pair-preview-info">
-          <div class="pair-preview-badge">实时搭配预览</div>
+          <div class="pair-preview-badge">实时预览 · 所见即所得</div>
           <div class="pair-preview-title">${draftPlant.name} × ${draftPot.name}</div>
-          <div class="pair-preview-sub">仅更换花盆会保留原植物的成长进度，随时随心混搭。</div>
+          <div class="pair-preview-sub">在下方展开下拉面板点选即刻换上；只换花盆保留原有成长进度。</div>
         </div>
       </div>
 
@@ -467,7 +479,7 @@ export class MarketDrawer {
               <div class="picker-value">${draftPlant.name} <span class="item-tag">${draftPlant.trailing ? '垂蔓' : draftPlant.category}</span></div>
             </div>
           </div>
-          <span class="picker-arrow">${plantOpen ? '收起 ▴' : '展开更换 ▾'}</span>
+          <span class="picker-arrow">${plantOpen ? '收起 ▴' : '即时更换 ▾'}</span>
         </button>
         ${
           plantOpen
@@ -512,7 +524,7 @@ export class MarketDrawer {
               <div class="picker-value">${draftPot.name} <span class="item-tag">${draftPot.category}</span></div>
             </div>
           </div>
-          <span class="picker-arrow">${potOpen ? '收起 ▴' : '展开更换 ▾'}</span>
+          <span class="picker-arrow">${potOpen ? '收起 ▴' : '即时更换 ▾'}</span>
         </button>
         ${
           potOpen
@@ -547,14 +559,45 @@ export class MarketDrawer {
             : ''
         }
       </div>
+    `;
+  }
 
-      <div class="repot-actions">
-        <button class="action-btn" data-action="apply-pair">摆上「${currentSlot?.name ?? ''}」</button>
+  private renderNotesTab(): string {
+    const claimedCount = this.store.state.claimedGoalIds.length;
+    return `
+      <div class="notes-intro">
+        记录窗台上的温柔小风景（已印章 <strong>${claimedCount}/${JOURNAL_GOALS.length}</strong>），达成即可领取阳光露珠，慢慢把 9 个角落摆满吧。
+      </div>
+      <div class="journal-list">
+        ${JOURNAL_GOALS.map((goal) => {
+          const claimed = this.store.state.claimedGoalIds.includes(goal.id);
+          const status = goal.check(this.store.state);
+          const canClaim = !claimed && status.done;
+          return `
+            <div class="journal-card ${claimed ? 'claimed' : canClaim ? 'ready' : ''}">
+              <div class="journal-card-main">
+                <div class="item-head">
+                  <span class="item-name">${goal.title}</span>
+                  <span class="item-tag">${claimed ? '已盖章' : status.progressText}</span>
+                </div>
+                <p class="journal-desc">${goal.description}</p>
+              </div>
+              <div class="journal-card-action">
+                ${
+                  claimed
+                    ? `<span class="journal-stamp">已收录</span>`
+                    : canClaim
+                      ? `<button class="action-btn" data-action="claim-goal" data-id="${goal.id}">领取 +${goal.rewardDew}</button>`
+                      : `<span class="journal-reward">+${goal.rewardDew} 露珠</span>`
+                }
+              </div>
+            </div>
+          `;
+        }).join('')}
       </div>
     `;
   }
 
-  /** Renders live layered compositing (Pot + Plant + Front-Lip / Trailing Occlusion) in Arrange studio */
   private paintLivePairPreview(): void {
     const canvas = this.root.querySelector<HTMLCanvasElement>('.pair-preview-canvas');
     if (!canvas) return;
@@ -761,6 +804,9 @@ export class MarketDrawer {
         const id = target.dataset.id;
         if (id) {
           this.draftPlantId = id;
+          if (this.store.placeOrRepot(this.selectedSlotId, this.draftPlantId, this.draftPotId)) {
+            this.sound.playPlacePot();
+          }
           this.activePicker = 'none';
           this.render();
         }
@@ -770,18 +816,37 @@ export class MarketDrawer {
         const id = target.dataset.id;
         if (id) {
           this.draftPotId = id;
+          if (this.store.placeOrRepot(this.selectedSlotId, this.draftPlantId, this.draftPotId)) {
+            this.sound.playPlacePot();
+          }
           this.activePicker = 'none';
           this.render();
         }
         break;
       }
-      case 'apply-pair': {
-        if (this.store.placeOrRepot(this.selectedSlotId, this.draftPlantId, this.draftPotId)) {
+      case 'drawer-auto-fill': {
+        const res = this.store.autoFillOrShuffle();
+        if (res.affected > 0) {
           this.sound.playPlacePot();
+          this.selectSlot(this.selectedSlotId);
           this.onToast(
-            `已换好「${PLANT_MAP[this.draftPlantId]?.name} × ${POT_MAP[this.draftPotId]?.name}」`,
+            res.mode === 'filled'
+              ? `已为你摆满 ${res.affected} 处空位`
+              : `已随心换好一组新的满窗搭配`,
           );
           this.render();
+        }
+        break;
+      }
+      case 'claim-goal': {
+        const id = target.dataset.id;
+        if (id) {
+          const reward = this.store.claimJournalGoal(id);
+          if (reward > 0) {
+            this.sound.playDewPickup();
+            this.onToast(`窗台手记已盖章 · 领取 +${reward} 阳光露珠`);
+            this.render();
+          }
         }
         break;
       }

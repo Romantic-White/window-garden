@@ -2,28 +2,27 @@ import { PLANT_MAP } from '../data/plants';
 import { POT_MAP } from '../data/pots';
 import { SLOTS } from '../data/slots';
 import type { GardenStore } from '../sim/garden';
-import type { TimePeriod, WeatherMode } from '../types';
+import type { CareEventKind, TimePeriod, WeatherMode } from '../types';
 import { getBgSillImage, isImageReady, preloadGardenAssets } from './assets';
 import { clamp, hexAlpha, lerp, lerpColor, seededRand } from './colorUtils';
 import {
+  CEL_SHADOW,
   drawComicPopText,
+  drawInkLine,
   INK_DARK,
   INK_MID,
   setInkStroke,
+  WARM_GROUND_SHADOW,
 } from './inkStyle';
-import { drawPlant } from './plantRenderer';
+import { drawCareVisitorBadge, drawPlant } from './plantRenderer';
 import { drawPot, drawPotFrontLip, getPotMetrics } from './potRenderer';
 
 interface AtmosphereGrade {
-  /** Subtle full-scene multiply tint (warm amber dusk / serene indigo night / neutral afternoon) */
   multiplyColor: string;
   multiplyAlpha: number;
-  /** Soft additive/screen sunlight or moonlight atmospheric wash */
   sunbeamColor: string;
   sunbeamAlpha: number;
-  /** 0..1 night intensity (controls twinkling stars & window pane sky deepen) */
   nightMix: number;
-  /** 0..1 left ceramic wall sconce warm lamp glow intensity */
   lampMix: number;
 }
 
@@ -114,6 +113,23 @@ interface StarDot {
   fourPoint: boolean;
 }
 
+interface FireflyDot {
+  ix: number;
+  iy: number;
+  phase: number;
+  driftR: number;
+  speed: number;
+}
+
+interface ButterflyAgent {
+  phase: number;
+  baseIx: number;
+  baseIy: number;
+  rangeX: number;
+  rangeY: number;
+  wingColor: string;
+}
+
 interface HeartParticle {
   x: number;
   y: number;
@@ -125,6 +141,18 @@ interface HeartParticle {
   kind: 'petal' | 'heart';
 }
 
+interface OverlayBadgeAnchor {
+  slotId: string;
+  dewX: number;
+  dewY: number;
+  dewAmount: number;
+  careKind: CareEventKind | null;
+  careX: number;
+  careY: number;
+  phase: number;
+  scale: number;
+}
+
 export type SceneHitTarget =
   | { type: 'dew'; slotId: string; x: number; y: number }
   | { type: 'care'; slotId: string; x: number; y: number }
@@ -133,6 +161,8 @@ export type SceneHitTarget =
 
 interface HitRegion {
   target: SceneHitTarget;
+  /** Higher priority ALWAYS wins clicks (dew=4 > care=3 > cat=2 > slot=1) */
+  priority: number;
   x: number;
   y: number;
   rx: number;
@@ -147,9 +177,17 @@ interface BgRect {
   scale: number;
 }
 
-/** Exact aspect dimensions of public/assets/bg-sill.jpg */
 const BG_W = 1344;
 const BG_H = 756;
+
+const CAT_QUOTES = [
+  '晒得毛茸茸的～',
+  '细雨配绿萝最好睡了',
+  '新花开得好香呀～',
+  '工作累了歇一会儿吧',
+  '窗台越来越热闹啦',
+  '呼噜噜，阳光真暖',
+] as const;
 
 export class SceneRenderer {
   private canvas: HTMLCanvasElement;
@@ -169,14 +207,18 @@ export class SceneRenderer {
   private glassDrops: GlassDrop[] = [];
   private petals: BreezePetal[] = [];
   private stars: StarDot[] = [];
+  private fireflies: FireflyDot[] = [];
+  private butterflies: ButterflyAgent[] = [];
   private hearts: HeartParticle[] = [];
 
   private hitRegions: HitRegion[] = [];
+  private overlayAnchors: OverlayBadgeAnchor[] = [];
   hoveredSlotId: string | null = null;
   hoveredCat = false;
   zenMode = false;
-  wateringMode = false;
   catHappyTimer = 0;
+  catQuote = '';
+  private catQuoteIdx = 0;
 
   constructor(canvas: HTMLCanvasElement, initialPeriod: TimePeriod) {
     this.canvas = canvas;
@@ -193,7 +235,6 @@ export class SceneRenderer {
   private initAtmosphereParticles(): void {
     const rand = seededRand(202604);
 
-    // Warm sunlit golden dust motes floating through window light
     for (let i = 0; i < 36; i++) {
       this.dust.push({
         ix: 0.2 + rand() * 0.56,
@@ -204,7 +245,6 @@ export class SceneRenderer {
       });
     }
 
-    // Outside rain streaks clipped to window glass panes
     for (let i = 0; i < 90; i++) {
       this.rainStreaks.push({
         ix: 0.22 + rand() * 0.56,
@@ -214,7 +254,6 @@ export class SceneRenderer {
       });
     }
 
-    // Windowpane raindrops & glistening slow streaks
     for (let i = 0; i < 34; i++) {
       this.glassDrops.push({
         ix: 0.24 + rand() * 0.52,
@@ -225,7 +264,6 @@ export class SceneRenderer {
       });
     }
 
-    // Drifting soft sakura petals in breeze mode
     const petalColors = ['#f5cfd6', '#fbf5e4', '#f8dce2', '#f3e5b3'];
     for (let i = 0; i < 16; i++) {
       this.petals.push({
@@ -239,7 +277,6 @@ export class SceneRenderer {
       });
     }
 
-    // Twinkling stars inside the upper window sky panes at night
     for (let i = 0; i < 42; i++) {
       this.stars.push({
         ix: 0.245 + rand() * 0.51,
@@ -249,6 +286,23 @@ export class SceneRenderer {
         fourPoint: i % 4 === 0,
       });
     }
+
+    // Gentle night fireflies glowing softly near garden foliage & windowpane
+    for (let i = 0; i < 14; i++) {
+      this.fireflies.push({
+        ix: 0.16 + rand() * 0.58,
+        iy: 0.38 + rand() * 0.46,
+        phase: rand() * Math.PI * 2,
+        driftR: 12 + rand() * 22,
+        speed: 0.55 + rand() * 0.65,
+      });
+    }
+
+    // Gentle pastel golden butterflies fluttering among blooming window flowers
+    this.butterflies = [
+      { phase: 0.3, baseIx: 0.34, baseIy: 0.62, rangeX: 0.14, rangeY: 0.09, wingColor: '#f7df8b' },
+      { phase: 3.1, baseIx: 0.52, baseIy: 0.56, rangeX: 0.11, rangeY: 0.08, wingColor: '#fae8b0' },
+    ];
   }
 
   resize(): void {
@@ -261,8 +315,15 @@ export class SceneRenderer {
     this.canvas.style.height = `${this.height}px`;
   }
 
-  triggerCatHeartBurst(x: number, y: number): void {
-    this.catHappyTimer = 2.8;
+  triggerCatHeartBurst(x: number, y: number, weather?: WeatherMode): void {
+    this.catHappyTimer = 3.4;
+    if (weather === 'rain' && this.catQuoteIdx % 2 === 0) {
+      this.catQuote = '细雨配绿萝最好睡了';
+    } else {
+      this.catQuote = CAT_QUOTES[this.catQuoteIdx % CAT_QUOTES.length];
+    }
+    this.catQuoteIdx += 1;
+
     for (let i = 0; i < 7; i++) {
       this.hearts.push({
         x: x + (Math.random() - 0.5) * 54,
@@ -277,21 +338,26 @@ export class SceneRenderer {
     }
   }
 
+  /**
+   * Strict priority hit test:
+   * Always checks Dew Bubbles (4) & Care Visitors (3) FIRST so pots NEVER steal clicks
+   * from ladybugs or dew resting on trailing pothos or compact plants!
+   */
   hitTest(clientX: number, clientY: number): SceneHitTarget | null {
+    let best: HitRegion | null = null;
     for (let i = this.hitRegions.length - 1; i >= 0; i--) {
       const h = this.hitRegions[i];
       const dx = (clientX - h.x) / h.rx;
       const dy = (clientY - h.y) / h.ry;
-      if (dx * dx + dy * dy <= 1.0) return h.target;
+      if (dx * dx + dy * dy <= 1.0) {
+        if (!best || h.priority > best.priority) {
+          best = h;
+        }
+      }
     }
-    return null;
+    return best ? best.target : null;
   }
 
-  /**
-   * Computes cover-fit rect for bg-sill.jpg biased subtly (anchorX = 0.42, anchorY = 0.72)
-   * so the left ceramic wall sconce, wooden windowsill, and far-right sleeping kitten
-   * stay framed cleanly across 1280x800, 16:9, and tall desktop viewports.
-   */
   private getBgRect(): BgRect {
     const scale = Math.max(this.width / BG_W, this.height / BG_H);
     const w = BG_W * scale;
@@ -308,10 +374,8 @@ export class SceneRenderer {
     };
   }
 
-  /** Traces exact left + right window glass pane polygons of bg-sill.jpg for rain, stars & night sky */
   private traceWindowGlassPanes(ctx: CanvasRenderingContext2D, bg: BgRect): void {
     ctx.beginPath();
-    // Left glass pane (respecting tied-back left curtain drape)
     ctx.moveTo(bg.x + 0.254 * bg.w, bg.y + 0.044 * bg.h);
     ctx.lineTo(bg.x + 0.486 * bg.w, bg.y + 0.044 * bg.h);
     ctx.lineTo(bg.x + 0.486 * bg.w, bg.y + 0.706 * bg.h);
@@ -319,7 +383,6 @@ export class SceneRenderer {
     ctx.lineTo(bg.x + 0.233 * bg.w, bg.y + 0.305 * bg.h);
     ctx.closePath();
 
-    // Right glass pane (respecting tied-back right curtain drape)
     ctx.moveTo(bg.x + 0.514 * bg.w, bg.y + 0.044 * bg.h);
     ctx.lineTo(bg.x + 0.746 * bg.w, bg.y + 0.044 * bg.h);
     ctx.lineTo(bg.x + 0.766 * bg.w, bg.y + 0.305 * bg.h);
@@ -368,11 +431,12 @@ export class SceneRenderer {
     ctx.scale(this.dpr, this.dpr);
 
     this.hitRegions = [];
+    this.overlayAnchors = [];
     const bg = this.getBgRect();
     const windStrength = weather === 'breeze' ? 1.85 : weather === 'rain' ? 1.3 : 1.0;
     const unitScale = clamp(bg.scale * 0.96, 0.74, 1.32);
 
-    // 1. Real Hand-Painted Watercolor Window Sill Background (with painted sleeping kitten & wall lamp!)
+    // 1. Real Hand-Painted Watercolor Window Sill Background
     const bgImg = getBgSillImage();
     if (isImageReady(bgImg)) {
       ctx.imageSmoothingEnabled = true;
@@ -383,26 +447,106 @@ export class SceneRenderer {
       ctx.fillRect(0, 0, this.width, this.height);
     }
 
-    // 2. Window-Pane Atmospheric Layer (Night sky stars, Rain streaks & glass drops, Breeze petals)
+    // 2. Window-Pane Atmosphere (Night sky stars, Rain & glass drops, Breeze petals)
     this.drawWindowPaneAtmosphere(ctx, bg, grade, weather, safeDt);
 
     // 3. Soft Diagonal Sunbeams & Drifting Golden Dust Motes
     this.drawSunbeamsAndDust(ctx, bg, grade, weather, safeDt);
 
-    // 4. Interactive Real Hand-Painted Potted Plants (Hanging + Wooden Sill)
+    // 4. Hand-Painted Oak Wooden Plant Stands (back tier behind front-row pots!)
+    this.drawWoodenStands(ctx, store, bg, unitScale);
+
+    // 5. Interactive Real Hand-Painted Potted Plants (Hanging -> Back Stands -> Front Sill)
     this.drawGardenSlots(ctx, store, bg, grade, unitScale, windStrength);
 
-    // 5. Real Hand-Painted Sleeping Kitten Interaction Hitbox & Subtle Living Cues (ZERO code-drawn cat!)
+    // 6. Living Cozy Ecology: Drifting Golden Butterflies & Night Fireflies
+    this.drawButterfliesAndFireflies(ctx, store, bg, grade, weather, unitScale);
+
+    // 7. Real Hand-Painted Sleeping Kitten Hitbox & Healing Speech Bubble
     this.drawKittenInteractionLayer(ctx, bg, unitScale);
 
-    // 6. Cohesive Time-of-Day Color Grading & Warm Wall-Sconce Lamp Glow
+    // 8. Cohesive Time-of-Day Watercolor Grade & Warm Wall-Sconce Lamp Glow
     this.drawTimeAndLampLighting(ctx, bg, grade);
 
-    // 7. Crisp Floating Dew Pearls, Sakura Petals/Hearts & Comic Pop-Text Feedback (always crisp above lighting)
-    this.drawDewBubbles(ctx, store, bg, unitScale);
+    // 9. Crisp High-Priority Care Visitors, Dew Pearls, Petals/Hearts & Pop-Text Feedback
+    this.drawCareAndDewOverlays(ctx, unitScale);
     this.drawHeartsAndFeedback(ctx, store);
 
     ctx.restore();
+  }
+
+  /** Draws hand-inked warm oak wooden plant stands resting naturally on the rear windowsill */
+  private drawWoodenStands(
+    ctx: CanvasRenderingContext2D,
+    store: GardenStore,
+    bg: BgRect,
+    unitScale: number,
+  ): void {
+    const standSlots = SLOTS.filter((s) => s.kind === 'stand');
+    for (let i = 0; i < standSlots.length; i++) {
+      const slot = standSlots[i];
+      if (!store.state.unlockedSlotIds.includes(slot.id)) continue;
+
+      const topCenter = this.bgToScreen(bg, slot.nx, slot.ny);
+      const footY = bg.y + 0.848 * bg.h;
+      const standH = Math.max(24, footY - topCenter.y);
+      const topW = 104 * slot.scale * unitScale;
+      const topThick = 11 * slot.scale * unitScale;
+      const legW = 9.5 * slot.scale * unitScale;
+      const lw = Math.max(1.5, 1.85 * unitScale);
+
+      ctx.save();
+      // Grounded cast shadow on the oak windowsill under legs
+      ctx.fillStyle = WARM_GROUND_SHADOW;
+      ctx.beginPath();
+      ctx.ellipse(topCenter.x + 2 * unitScale, footY + 1 * unitScale, topW * 0.56, 7.5 * unitScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rear cross-brace bar
+      const braceY = topCenter.y + standH * 0.58;
+      ctx.fillStyle = '#bd8958';
+      ctx.fillRect(topCenter.x - topW * 0.36, braceY, topW * 0.72, 6 * unitScale);
+      setInkStroke(ctx, lw * 0.85, INK_DARK);
+      ctx.strokeRect(topCenter.x - topW * 0.36, braceY, topW * 0.72, 6 * unitScale);
+
+      // Left & right slightly splayed honey-oak legs
+      for (const sign of [-1, 1]) {
+        const lxTop = topCenter.x + sign * topW * 0.34;
+        const lxBot = topCenter.x + sign * topW * 0.41;
+        ctx.fillStyle = sign < 0 ? '#d29e6c' : '#be8957';
+        ctx.beginPath();
+        ctx.moveTo(lxTop - legW * 0.5, topCenter.y + topThick * 0.6);
+        ctx.lineTo(lxTop + legW * 0.5, topCenter.y + topThick * 0.6);
+        ctx.lineTo(lxBot + legW * 0.45, footY);
+        ctx.lineTo(lxBot - legW * 0.45, footY);
+        ctx.closePath();
+        ctx.fill();
+        setInkStroke(ctx, lw, INK_DARK);
+        ctx.stroke();
+      }
+
+      // Top oak tabletop shelf slab (warm wood grain + cel underside shadow)
+      const leftX = topCenter.x - topW * 0.5;
+      const slabY = topCenter.y - 2 * unitScale;
+      ctx.fillStyle = '#dfa974';
+      ctx.beginPath();
+      ctx.roundRect(leftX, slabY, topW, topThick, 3.5 * unitScale);
+      ctx.fill();
+
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = CEL_SHADOW;
+      ctx.fillRect(leftX, slabY + topThick * 0.56, topW, topThick * 0.5);
+      setInkStroke(ctx, 1.0 * unitScale, hexAlpha(INK_MID, 0.34));
+      drawInkLine(ctx, leftX + 6, slabY + topThick * 0.38, leftX + topW - 6, slabY + topThick * 0.38, 810 + i, 0.8);
+      ctx.restore();
+
+      setInkStroke(ctx, lw, INK_DARK);
+      ctx.beginPath();
+      ctx.roundRect(leftX, slabY, topW, topThick, 3.5 * unitScale);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   private drawWindowPaneAtmosphere(
@@ -416,13 +560,11 @@ export class SceneRenderer {
     this.traceWindowGlassPanes(ctx, bg);
     ctx.clip();
 
-    // Subtle cool overcast sky veil during rain
     if (this.rainBlend > 0.02) {
       ctx.fillStyle = `rgba(92, 118, 140, ${this.rainBlend * 0.24})`;
       ctx.fillRect(bg.x, bg.y, bg.w, bg.h);
     }
 
-    // Deep starry indigo night sky tint inside the window glass panes
     if (grade.nightMix > 0.08) {
       const skyGrad = ctx.createLinearGradient(0, bg.y + 0.04 * bg.h, 0, bg.y + 0.72 * bg.h);
       skyGrad.addColorStop(0, `rgba(28, 40, 74, ${grade.nightMix * 0.62})`);
@@ -431,7 +573,6 @@ export class SceneRenderer {
       ctx.fillStyle = skyGrad;
       ctx.fillRect(bg.x, bg.y, bg.w, bg.h);
 
-      // Gentle glowing crescent moon tucked cleanly in upper-right pane
       const moonVis = clamp((grade.nightMix - 0.3) / 0.6, 0, 1) * (1 - this.rainBlend * 0.55);
       if (moonVis > 0.02) {
         const mp = this.bgToScreen(bg, 0.64, 0.2);
@@ -463,7 +604,6 @@ export class SceneRenderer {
         ctx.restore();
       }
 
-      // Twinkling warm storybook stars in the night window panes
       const starVis = clamp((grade.nightMix - 0.22) / 0.65, 0, 1) * (1 - this.rainBlend * 0.5);
       for (const st of this.stars) {
         const p = this.bgToScreen(bg, st.ix, st.iy);
@@ -490,7 +630,6 @@ export class SceneRenderer {
       }
     }
 
-    // Breeze mode floating sakura petals
     if (weather === 'breeze') {
       for (const p of this.petals) {
         p.ix += p.speedX * dt;
@@ -515,7 +654,6 @@ export class SceneRenderer {
       }
     }
 
-    // Rain mode: diagonal rainfall outside + glistening raindrops sliding down the windowpane
     if (this.rainBlend > 0.03) {
       setInkStroke(ctx, 1.35 * bg.scale, `rgba(232, 244, 250, ${this.rainBlend * 0.58})`);
       ctx.beginPath();
@@ -545,14 +683,12 @@ export class SceneRenderer {
         const dr = drop.r * bg.scale;
         const a = this.rainBlend;
 
-        // Delicate water trail
         setInkStroke(ctx, dr * 0.42, `rgba(240, 248, 252, ${a * 0.36})`);
         ctx.beginPath();
         ctx.moveTo(dx, dy - dr * 6.5);
         ctx.quadraticCurveTo(dx - 1.2, dy - dr * 3.2, dx, dy);
         ctx.stroke();
 
-        // Bead body + subtle contour
         ctx.fillStyle = `rgba(222, 240, 248, ${a * 0.52})`;
         ctx.beginPath();
         ctx.ellipse(dx, dy, dr * 0.85, dr * 1.15, 0, 0, Math.PI * 2);
@@ -606,7 +742,6 @@ export class SceneRenderer {
       ctx.restore();
     }
 
-    // Gentle floating warm golden motes
     const moteAlpha = Math.max(0.18, (1 - this.rainBlend) * (1 - grade.nightMix * 0.65));
     for (const d of this.dust) {
       d.iy -= d.speedY * dt;
@@ -632,7 +767,8 @@ export class SceneRenderer {
     unitScale: number,
     windStrength: number,
   ): void {
-    const order = ['hanging', 'sill'] as const;
+    // True painter's depth order: hanging -> raised back wooden stands -> front wooden sill!
+    const order = ['hanging', 'stand', 'sill'] as const;
 
     for (const kind of order) {
       for (let idx = 0; idx < SLOTS.length; idx++) {
@@ -647,14 +783,13 @@ export class SceneRenderer {
         const isHovered = this.hoveredSlotId === slot.id;
 
         if (slot.kind === 'hanging') {
-          const swing = Math.sin(this.time * 1.05 + idx * 1.7) * 0.03 * windStrength;
-          const cordPx = (slot.cordLength ?? 0.35) * bg.h;
+          const swing = Math.sin(this.time * 1.05 + idx * 1.7) * 0.028 * windStrength;
+          const cordPx = (slot.cordLength ?? 0.365) * bg.h;
 
           ctx.save();
           ctx.translate(anchor.x, anchor.y);
           ctx.rotate(swing);
 
-          // Tiny hand-inked brass ring hook anchored to the top wooden window frame
           ctx.fillStyle = '#e5c174';
           ctx.beginPath();
           ctx.arc(0, 2, 4.6 * unitScale, 0, Math.PI * 2);
@@ -666,13 +801,11 @@ export class SceneRenderer {
             const pot = POT_MAP[placement.potId];
             const plant = PLANT_MAP[placement.plantId];
             if (pot && plant) {
-              // Unified cozy outer macrame sling for ALL hanging pots (including clean empty rattan basket!):
-              // Cords arch wide outside the foliage & rim — NEVER piercing leaves or cat ears!
               const metrics = getPotMetrics(pot, baseScale);
               const potBottomY = cordPx;
               const rimY = potBottomY + metrics.soilY;
               const outerX = metrics.width * 0.54;
-              const slingJoinY = Math.max(18 * unitScale, rimY - 118 * baseScale);
+              const slingJoinY = Math.max(18 * unitScale, rimY - 112 * baseScale);
 
               const drawBraidedStroke = (trace: () => void, thick = 3.5) => {
                 setInkStroke(ctx, thick * unitScale, INK_DARK);
@@ -683,25 +816,23 @@ export class SceneRenderer {
                 ctx.stroke();
               };
 
-              // 1. Top single braided suspension rope from hook ring down to wooden macrame bead
               drawBraidedStroke(() => {
                 ctx.beginPath();
                 ctx.moveTo(0, 4);
                 ctx.lineTo(0, slingJoinY);
-              }, 4.0);
+              }, 3.8);
 
-              // 2. Back outer sling cords arching wide around foliage canopy to outer rim sides
               drawBraidedStroke(() => {
                 ctx.beginPath();
                 ctx.moveTo(0, slingJoinY);
                 ctx.quadraticCurveTo(-outerX * 1.18, (slingJoinY + rimY) * 0.48, -outerX, potBottomY - metrics.height * 0.6);
                 ctx.moveTo(0, slingJoinY);
                 ctx.quadraticCurveTo(outerX * 1.18, (slingJoinY + rimY) * 0.48, outerX, potBottomY - metrics.height * 0.6);
-              }, 3.4);
+              }, 3.2);
 
               ctx.fillStyle = '#d4a36e';
               ctx.beginPath();
-              ctx.arc(0, slingJoinY, 5.2 * unitScale, 0, Math.PI * 2);
+              ctx.arc(0, slingJoinY, 5.0 * unitScale, 0, Math.PI * 2);
               ctx.fill();
               setInkStroke(ctx, 1.5 * unitScale, INK_DARK);
               ctx.stroke();
@@ -720,24 +851,23 @@ export class SceneRenderer {
                   ctx.lineTo(0, knotY);
                   ctx.moveTo(-outerX * 0.84, cradleY + 4 * baseScale);
                   ctx.quadraticCurveTo(0, cradleY + 14 * baseScale, outerX * 0.84, cradleY + 4 * baseScale);
-                }, 3.0);
+                }, 2.9);
 
                 for (const tx of [-3.5, 0, 3.5]) {
                   drawBraidedStroke(() => {
                     ctx.beginPath();
                     ctx.moveTo(0, knotY);
-                    ctx.lineTo(tx * baseScale, knotY + 14 * baseScale);
-                  }, 2.3);
+                    ctx.lineTo(tx * baseScale, knotY + 13 * baseScale);
+                  }, 2.2);
                 }
                 ctx.fillStyle = '#d4a36e';
                 ctx.beginPath();
-                ctx.arc(0, knotY, 4.2 * baseScale, 0, Math.PI * 2);
+                ctx.arc(0, knotY, 4.0 * baseScale, 0, Math.PI * 2);
                 ctx.fill();
                 setInkStroke(ctx, 1.4 * unitScale, INK_DARK);
                 ctx.stroke();
               };
 
-              // 3. Draw complete empty pot
               drawPot(ctx, pot, 0, potBottomY, {
                 scale: baseScale,
                 moisture: placement.moisture,
@@ -746,10 +876,10 @@ export class SceneRenderer {
                 hovered: isHovered,
               });
 
+              let bounds;
               if (plant.trailing) {
-                // For trailing vines (pothos): draw front cradle first, then let vines drape freely IN FRONT!
                 drawFrontCradle();
-                drawPlant(ctx, plant, 0, rimY, {
+                bounds = drawPlant(ctx, plant, 0, rimY, {
                   scale: baseScale,
                   growthProgress: placement.growthProgress,
                   time: this.time,
@@ -757,13 +887,11 @@ export class SceneRenderer {
                   windStrength,
                   nightMix: grade.nightMix,
                   potRimHalfW: metrics.rimHalfW,
-                  careEvent: placement.careEvent,
                   waterSparkle: placement.waterSparkle,
                   bounce: placement.bounceAnim,
                 });
               } else {
-                // For upright plants: plant inside soil -> pot front lip occlusion -> front macrame cradle
-                drawPlant(ctx, plant, 0, rimY, {
+                bounds = drawPlant(ctx, plant, 0, rimY, {
                   scale: baseScale,
                   growthProgress: placement.growthProgress,
                   time: this.time,
@@ -771,7 +899,6 @@ export class SceneRenderer {
                   windStrength,
                   nightMix: grade.nightMix,
                   potRimHalfW: metrics.rimHalfW,
-                  careEvent: placement.careEvent,
                   waterSparkle: placement.waterSparkle,
                   bounce: placement.bounceAnim,
                 });
@@ -779,29 +906,35 @@ export class SceneRenderer {
                 drawFrontCradle();
               }
 
-              const worldX = anchor.x - Math.sin(swing) * (potBottomY - 46 * baseScale);
-              const worldY = anchor.y + Math.cos(swing) * (potBottomY - 46 * baseScale);
-              this.hitRegions.push({
-                target: { type: 'slot', slotId: slot.id, x: worldX, y: worldY },
-                x: worldX,
-                y: worldY,
-                rx: 58 * baseScale,
-                ry: 82 * baseScale,
+              // Exact rotated world transform for hit regions & canopy-anchored dew/care badges
+              const toWorld = (lx: number, ly: number) => ({
+                x: anchor.x + lx * Math.cos(swing) - ly * Math.sin(swing),
+                y: anchor.y + lx * Math.sin(swing) + ly * Math.cos(swing),
               });
-              if (placement.careEvent) {
-                this.hitRegions.push({
-                  target: {
-                    type: 'care',
-                    slotId: slot.id,
-                    x: worldX + 20 * baseScale,
-                    y: worldY - 42 * baseScale,
-                  },
-                  x: worldX + 20 * baseScale,
-                  y: worldY - 42 * baseScale,
-                  rx: 22 * baseScale,
-                  ry: 22 * baseScale,
-                });
-              }
+              const potCenterW = toWorld(0, potBottomY - 46 * baseScale);
+              const dewAnchorW = toWorld(bounds.canopyHalfW * 0.78 + 14 * baseScale, rimY + bounds.crownCenterY - 8 * baseScale);
+              const careAnchorW = toWorld(-bounds.canopyHalfW * 0.45, rimY + bounds.careLocalY);
+
+              this.hitRegions.push({
+                target: { type: 'slot', slotId: slot.id, x: potCenterW.x, y: potCenterW.y },
+                priority: 1,
+                x: potCenterW.x,
+                y: potCenterW.y,
+                rx: 54 * baseScale,
+                ry: 78 * baseScale,
+              });
+
+              this.overlayAnchors.push({
+                slotId: slot.id,
+                dewX: clamp(dewAnchorW.x, 36, this.width - 36),
+                dewY: clamp(dewAnchorW.y, 78, this.height - 96),
+                dewAmount: Math.floor(placement.dewStored),
+                careKind: placement.careEvent,
+                careX: clamp(careAnchorW.x, 36, this.width - 36),
+                careY: clamp(careAnchorW.y, 78, this.height - 96),
+                phase: idx * 1.9,
+                scale: baseScale,
+              });
             }
           } else if (!this.zenMode) {
             setInkStroke(ctx, 1.7 * unitScale, hexAlpha(INK_MID, isHovered ? 0.9 : 0.55));
@@ -820,6 +953,7 @@ export class SceneRenderer {
 
             this.hitRegions.push({
               target: { type: 'slot', slotId: slot.id, x: anchor.x, y: anchor.y + cordPx - 16 * unitScale },
+              priority: 1,
               x: anchor.x,
               y: anchor.y + cordPx - 16 * unitScale,
               rx: 28 * unitScale,
@@ -831,7 +965,7 @@ export class SceneRenderer {
           continue;
         }
 
-        // Tabletop wooden windowsill slots
+        // Raised oak stand & front wooden windowsill slots
         if (placement) {
           const pot = POT_MAP[placement.potId];
           const plant = PLANT_MAP[placement.plantId];
@@ -845,7 +979,8 @@ export class SceneRenderer {
             hovered: isHovered,
           });
 
-          drawPlant(ctx, plant, anchor.x, anchor.y + metrics.soilY, {
+          const soilScreenY = anchor.y + metrics.soilY;
+          const bounds = drawPlant(ctx, plant, anchor.x, soilScreenY, {
             scale: baseScale,
             growthProgress: placement.growthProgress,
             time: this.time,
@@ -853,64 +988,65 @@ export class SceneRenderer {
             windStrength,
             nightMix: grade.nightMix,
             potRimHalfW: metrics.rimHalfW,
-            careEvent: placement.careEvent,
             waterSparkle: placement.waterSparkle,
             bounce: placement.bounceAnim,
           });
 
-          // Natural front-lip occlusion for upright plants (trailing vines freely drape IN FRONT!)
           if (!plant.trailing) {
             drawPotFrontLip(ctx, pot, anchor.x, anchor.y, baseScale);
           }
 
-          // Cute hand-inked thirsty water droplet hint when moisture < 45%
-          if (!this.zenMode && placement.moisture < 0.45) {
+          // Cute thirsty water droplet cue beside pot when moisture < 72%
+          if (!this.zenMode && placement.moisture < 0.72) {
             const bob = Math.sin(this.time * 3.2 + idx) * 2.5 * baseScale;
             ctx.save();
-            ctx.translate(anchor.x + metrics.width * 0.46, anchor.y - 24 * baseScale + bob);
+            ctx.translate(anchor.x + metrics.width * 0.44, anchor.y - 22 * baseScale + bob);
             ctx.fillStyle = '#9ecde2';
             ctx.beginPath();
-            ctx.moveTo(0, -9 * baseScale);
-            ctx.bezierCurveTo(6.5 * baseScale, 0, 6.5 * baseScale, 6.5 * baseScale, 0, 7.5 * baseScale);
-            ctx.bezierCurveTo(-6.5 * baseScale, 6.5 * baseScale, -6.5 * baseScale, 0, 0, -9 * baseScale);
+            ctx.moveTo(0, -8.5 * baseScale);
+            ctx.bezierCurveTo(6 * baseScale, 0, 6 * baseScale, 6 * baseScale, 0, 7 * baseScale);
+            ctx.bezierCurveTo(-6 * baseScale, 6 * baseScale, -6 * baseScale, 0, 0, -8.5 * baseScale);
             ctx.closePath();
             ctx.fill();
-            setInkStroke(ctx, 1.5 * baseScale, INK_DARK);
+            setInkStroke(ctx, 1.45 * baseScale, INK_DARK);
             ctx.stroke();
             ctx.restore();
           }
 
           this.hitRegions.push({
-            target: { type: 'slot', slotId: slot.id, x: anchor.x, y: anchor.y - 68 * baseScale },
+            target: { type: 'slot', slotId: slot.id, x: anchor.x, y: anchor.y - 62 * baseScale },
+            priority: 1,
             x: anchor.x,
-            y: anchor.y - 76 * baseScale,
-            rx: 56 * baseScale,
-            ry: 96 * baseScale,
+            y: anchor.y - 66 * baseScale,
+            rx: 50 * baseScale,
+            ry: 84 * baseScale,
           });
 
-          if (placement.careEvent) {
-            this.hitRegions.push({
-              target: {
-                type: 'care',
-                slotId: slot.id,
-                x: anchor.x + 22 * baseScale,
-                y: anchor.y + metrics.soilY - 62 * baseScale,
-              },
-              x: anchor.x + 22 * baseScale,
-              y: anchor.y + metrics.soilY - 62 * baseScale,
-              rx: 24 * baseScale,
-              ry: 24 * baseScale,
-            });
-          }
+          // Anchor dew bubble right beside actual rendered canopy top (tight on short plants like pothos/bear_paw!)
+          const rawDewX = anchor.x + Math.min(bounds.canopyHalfW * 0.62, 34 * baseScale);
+          const rawDewY = soilScreenY + bounds.topY - 6 * baseScale;
+          const rawCareX = anchor.x + bounds.careLocalX;
+          const rawCareY = soilScreenY + bounds.careLocalY;
+
+          this.overlayAnchors.push({
+            slotId: slot.id,
+            dewX: clamp(rawDewX, 36, this.width - 36),
+            dewY: clamp(rawDewY, 78, this.height - 96),
+            dewAmount: Math.floor(placement.dewStored),
+            careKind: placement.careEvent,
+            careX: clamp(rawCareX, 36, this.width - 36),
+            careY: clamp(rawCareY, 78, this.height - 96),
+            phase: idx * 1.43,
+            scale: baseScale,
+          });
         } else if (!this.zenMode) {
-          // Subtle woven straw coaster resting flat on empty wooden sill slot
           ctx.save();
           ctx.translate(anchor.x, anchor.y - 4 * baseScale);
-          ctx.fillStyle = isHovered ? 'rgba(248, 238, 212, 0.85)' : 'rgba(244, 232, 206, 0.56)';
+          ctx.fillStyle = isHovered ? 'rgba(248, 238, 212, 0.88)' : 'rgba(244, 232, 206, 0.62)';
           ctx.beginPath();
-          ctx.ellipse(0, 0, 36 * baseScale, 10.5 * baseScale, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, 34 * baseScale, 10 * baseScale, 0, 0, Math.PI * 2);
           ctx.fill();
-          setInkStroke(ctx, 1.65 * baseScale, isHovered ? INK_DARK : hexAlpha(INK_MID, 0.65));
+          setInkStroke(ctx, 1.65 * baseScale, isHovered ? INK_DARK : hexAlpha(INK_MID, 0.68));
           ctx.setLineDash([4.5 * baseScale, 3.2 * baseScale]);
           ctx.stroke();
           ctx.setLineDash([]);
@@ -918,37 +1054,123 @@ export class SceneRenderer {
           if (isHovered) {
             setInkStroke(ctx, 2.2 * baseScale, INK_DARK);
             ctx.beginPath();
-            ctx.moveTo(-6 * baseScale, -18 * baseScale);
-            ctx.lineTo(6 * baseScale, -18 * baseScale);
-            ctx.moveTo(0, -24 * baseScale);
-            ctx.lineTo(0, -12 * baseScale);
+            ctx.moveTo(-6 * baseScale, -16 * baseScale);
+            ctx.lineTo(6 * baseScale, -16 * baseScale);
+            ctx.moveTo(0, -22 * baseScale);
+            ctx.lineTo(0, -10 * baseScale);
             ctx.stroke();
           }
           ctx.restore();
 
           this.hitRegions.push({
-            target: { type: 'slot', slotId: slot.id, x: anchor.x, y: anchor.y - 12 * baseScale },
+            target: { type: 'slot', slotId: slot.id, x: anchor.x, y: anchor.y - 10 * baseScale },
+            priority: 1,
             x: anchor.x,
-            y: anchor.y - 12 * baseScale,
-            rx: 42 * baseScale,
-            ry: 26 * baseScale,
+            y: anchor.y - 10 * baseScale,
+            rx: 40 * baseScale,
+            ry: 24 * baseScale,
           });
         }
       }
     }
   }
 
-  /**
-   * Maps interactivity directly onto the REAL hand-painted sleeping kitten in bg-sill.jpg
-   * (zero code-drawn cat!). Shows gentle floating 'z' while napping and '呼噜~'/'喵~' when petted.
-   */
+  /** Cozy living ecology: pastel golden butterflies on sunny blooming sills & warm night fireflies! */
+  private drawButterfliesAndFireflies(
+    ctx: CanvasRenderingContext2D,
+    store: GardenStore,
+    bg: BgRect,
+    grade: AtmosphereGrade,
+    weather: WeatherMode,
+    scale: number,
+  ): void {
+    // 1. Hand-inked pastel butterflies lazily fluttering among blooms in sunny / breezy daytime
+    if (store.getFullBloomCount() >= 2 && weather !== 'rain' && grade.nightMix < 0.45) {
+      const vis = (1 - grade.nightMix * 2) * (1 - this.rainBlend);
+      if (vis > 0.05) {
+        for (const bf of this.butterflies) {
+          const t = this.time * 0.48 + bf.phase;
+          const ix = bf.baseIx + Math.sin(t) * bf.rangeX + Math.cos(t * 0.6) * 0.04;
+          const iy = bf.baseIy + Math.sin(t * 1.7) * bf.rangeY;
+          const pos = this.bgToScreen(bg, ix, iy);
+          const dir = Math.cos(t) >= 0 ? 1 : -1;
+          const flap = 0.28 + 0.72 * Math.abs(Math.sin(this.time * 9.5 + bf.phase));
+
+          ctx.save();
+          ctx.globalAlpha = clamp(vis, 0, 0.94);
+          ctx.translate(pos.x, pos.y);
+          ctx.scale(dir * scale, scale);
+          ctx.rotate(Math.sin(t * 1.4) * 0.2);
+
+          // Upper & lower hand-inked wings
+          ctx.fillStyle = bf.wingColor;
+          setInkStroke(ctx, 1.2, INK_DARK);
+          ctx.beginPath();
+          ctx.ellipse(-4 * flap, -3.5, 6.2 * flap, 4.4, -0.35, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.ellipse(4 * flap, -3.5, 6.2 * flap, 4.4, 0.35, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.ellipse(-3 * flap, 3, 4.2 * flap, 3.0, 0.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.ellipse(3 * flap, 3, 4.2 * flap, 3.0, -0.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Tiny sepia body
+          ctx.fillStyle = INK_DARK;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 1.2, 4.8, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+
+    // 2. Soft breathing night fireflies drifting around window garden after dusk
+    if (grade.nightMix > 0.35) {
+      const fVis = clamp((grade.nightMix - 0.35) / 0.55, 0, 1);
+      ctx.save();
+      for (const ff of this.fireflies) {
+        const base = this.bgToScreen(bg, ff.ix, ff.iy);
+        const fx = base.x + Math.sin(this.time * ff.speed + ff.phase) * ff.driftR * scale;
+        const fy = base.y + Math.cos(this.time * ff.speed * 0.8 + ff.phase * 1.3) * ff.driftR * 0.65 * scale;
+        const glowPulse = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(this.time * 2.4 + ff.phase));
+        const a = fVis * glowPulse;
+
+        const g = ctx.createRadialGradient(fx, fy, 1, fx, fy, 11 * scale);
+        g.addColorStop(0, `rgba(255, 246, 172, ${a * 0.88})`);
+        g.addColorStop(0.45, `rgba(232, 238, 146, ${a * 0.32})`);
+        g.addColorStop(1, 'rgba(232, 238, 146, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 11 * scale, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = `rgba(255, 253, 224, ${a})`;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 2.0 * scale, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
   private drawKittenInteractionLayer(
     ctx: CanvasRenderingContext2D,
     bg: BgRect,
     scale: number,
   ): void {
     const catCenter = this.bgToScreen(bg, 0.785, 0.755);
-    const catHead = this.bgToScreen(bg, 0.725, 0.655);
+    const catHead = this.bgToScreen(bg, 0.74, 0.64);
 
     if (this.hoveredCat) {
       ctx.save();
@@ -961,46 +1183,70 @@ export class SceneRenderer {
       ctx.restore();
     }
 
-    if (this.catHappyTimer > 0) {
-      const popAlpha = Math.min(1, this.catHappyTimer / 0.6);
-      const popLift = Math.sin((2.8 - this.catHappyTimer) * 2.4) * 3.5 * scale;
-      drawComicPopText(
-        ctx,
-        this.catHappyTimer > 1.4 ? '呼噜~' : '喵~',
-        catHead.x - 28 * scale,
-        catHead.y - 12 * scale + popLift,
-        15 * scale,
-        popAlpha,
-        '#fff9eb',
-        INK_DARK,
-      );
+    if (this.catHappyTimer > 0 && this.catQuote) {
+      const popAlpha = Math.min(1, this.catHappyTimer / 0.65);
+      const lift = Math.sin((3.4 - this.catHappyTimer) * 2.2) * 3 * scale;
+      const bx = clamp(catHead.x + 12 * scale, 110, this.width - 115);
+      const by = catHead.y - 34 * scale + lift;
+
+      // Cozy cream hand-inked speech bubble for kitten quotes!
+      ctx.save();
+      ctx.globalAlpha = popAlpha;
+      ctx.font = `600 ${Math.round(13 * scale)}px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif`;
+      const textW = ctx.measureText(this.catQuote).width;
+      const padX = 12 * scale;
+      const bw = textW + padX * 2;
+      const bh = 28 * scale;
+
+      ctx.fillStyle = '#fbf6ea';
+      ctx.beginPath();
+      ctx.roundRect(bx - bw * 0.5, by - bh * 0.5, bw, bh, 12 * scale);
+      ctx.fill();
+      setInkStroke(ctx, 1.8 * scale, INK_DARK);
+      ctx.stroke();
+
+      // Tiny tail pointer toward kitten head
+      ctx.fillStyle = '#fbf6ea';
+      ctx.beginPath();
+      ctx.moveTo(bx - 10 * scale, by + bh * 0.5 - 1);
+      ctx.lineTo(bx - 16 * scale, by + bh * 0.5 + 8 * scale);
+      ctx.lineTo(bx - 1 * scale, by + bh * 0.5 - 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(bx - 10 * scale, by + bh * 0.5);
+      ctx.lineTo(bx - 16 * scale, by + bh * 0.5 + 8 * scale);
+      ctx.lineTo(bx - 1 * scale, by + bh * 0.5);
+      ctx.stroke();
+
+      ctx.fillStyle = INK_DARK;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(this.catQuote, bx, by + 0.5);
+      ctx.restore();
     } else {
       const zCycle = (this.time * 0.36) % 1;
       const zx = catHead.x - (16 + zCycle * 14) * scale;
-      const zy = catHead.y - (10 + zCycle * 26) * scale;
+      const zy = catHead.y - (8 + zCycle * 24) * scale;
       const zAlpha = Math.sin(zCycle * Math.PI) * 0.82;
       drawComicPopText(ctx, 'z', zx, zy, 13 * scale, zAlpha, '#fffaf0', INK_MID);
     }
 
     this.hitRegions.push({
       target: { type: 'cat', x: catCenter.x, y: catCenter.y - 20 * scale },
+      priority: 2,
       x: catCenter.x,
       y: catCenter.y,
-      rx: 135 * bg.scale,
-      ry: 86 * bg.scale,
+      rx: 130 * bg.scale,
+      ry: 84 * bg.scale,
     });
   }
 
-  /**
-   * Preserves every hand-painted brushstroke while shifting smoothly through Dawn, Afternoon, Dusk & Night,
-   * with warm golden radial glow centered right on the real painted ceramic left wall sconce!
-   */
   private drawTimeAndLampLighting(
     ctx: CanvasRenderingContext2D,
     bg: BgRect,
     grade: AtmosphereGrade,
   ): void {
-    // 1. Watercolor multiply tint (keeps ink lines & paper grain crystal clear!)
     if (grade.multiplyAlpha > 0.01) {
       ctx.save();
       ctx.globalCompositeOperation = 'multiply';
@@ -1009,16 +1255,21 @@ export class SceneRenderer {
       ctx.restore();
     }
 
-    // 2. Warm golden ceramic wall sconce glow (centered on real painted bulb at ix=0.072, iy=0.305!)
     if (grade.lampMix > 0.04) {
       const bulb = this.bgToScreen(bg, 0.072, 0.305);
 
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
 
-      // Wide cozy amber room spill warming left wall, curtain & sill plants
       const wideR = 460 * bg.scale;
-      const wideGlow = ctx.createRadialGradient(bulb.x, bulb.y + 18 * bg.scale, 10, bulb.x + 48 * bg.scale, bulb.y + 70 * bg.scale, wideR);
+      const wideGlow = ctx.createRadialGradient(
+        bulb.x,
+        bulb.y + 18 * bg.scale,
+        10,
+        bulb.x + 48 * bg.scale,
+        bulb.y + 70 * bg.scale,
+        wideR,
+      );
       wideGlow.addColorStop(0, `rgba(255, 224, 146, ${grade.lampMix * 0.56})`);
       wideGlow.addColorStop(0.32, `rgba(255, 198, 112, ${grade.lampMix * 0.28})`);
       wideGlow.addColorStop(0.68, `rgba(244, 174, 92, ${grade.lampMix * 0.1})`);
@@ -1026,7 +1277,6 @@ export class SceneRenderer {
       ctx.fillStyle = wideGlow;
       ctx.fillRect(0, 0, this.width, this.height);
 
-      // Soft bright warm filament bloom inside the ceramic shade
       const innerR = 72 * bg.scale;
       const innerGlow = ctx.createRadialGradient(bulb.x, bulb.y, 4, bulb.x, bulb.y + 6 * bg.scale, innerR);
       innerGlow.addColorStop(0, `rgba(255, 248, 206, ${grade.lampMix * 0.82})`);
@@ -1041,84 +1291,94 @@ export class SceneRenderer {
     }
   }
 
-  private drawDewBubbles(
+  /**
+   * Renders Care Visitors (ladybug/dust) and Dew Pearls at exact canopy-clamped coordinates,
+   * registering high-priority hit regions (dew=4, care=3) with generous 28px+ click targets!
+   */
+  private drawCareAndDewOverlays(
     ctx: CanvasRenderingContext2D,
-    store: GardenStore,
-    bg: BgRect,
     unitScale: number,
   ): void {
     if (this.zenMode) return;
 
-    for (let idx = 0; idx < SLOTS.length; idx++) {
-      const slot = SLOTS[idx];
-      const placement = store.state.placements[slot.id];
-      if (!placement) continue;
-      const wholeDew = Math.floor(placement.dewStored);
-      if (wholeDew <= 0) continue;
-
-      const baseScale = slot.scale * unitScale;
-      const anchor = this.bgToScreen(bg, slot.nx, slot.ny);
-      const bob = Math.sin(this.time * 2.3 + idx * 1.3) * 4.5 * unitScale;
-
-      let bx: number;
-      let by: number;
-      if (slot.kind === 'hanging') {
-        const cordPx = (slot.cordLength ?? 0.38) * bg.h;
-        bx = anchor.x + 62 * baseScale + Math.sin(this.time * 1.1 + idx) * 3.0 * unitScale;
-        by = anchor.y + cordPx * 0.62 + bob;
-      } else {
-        bx = anchor.x + 34 * baseScale + Math.sin(this.time * 1.1 + idx) * 3.0 * unitScale;
-        by = anchor.y - 236 * baseScale + bob;
+    for (const anchor of this.overlayAnchors) {
+      // 1. Care visitor (ladybug / dust puff)
+      if (anchor.careKind) {
+        drawCareVisitorBadge(
+          ctx,
+          anchor.careKind,
+          anchor.careX,
+          anchor.careY,
+          anchor.scale,
+          this.time,
+          anchor.phase,
+        );
+        const careHitR = Math.max(28, 28 * anchor.scale);
+        this.hitRegions.push({
+          target: { type: 'care', slotId: anchor.slotId, x: anchor.careX, y: anchor.careY },
+          priority: 3,
+          x: anchor.careX,
+          y: anchor.careY,
+          rx: careHitR,
+          ry: careHitR,
+        });
       }
 
-      const r = 15.5 * unitScale;
+      // 2. Floating golden dew pearl
+      if (anchor.dewAmount > 0) {
+        const bob = Math.sin(this.time * 2.3 + anchor.phase) * 4.0 * unitScale;
+        const bx = anchor.dewX + Math.sin(this.time * 1.1 + anchor.phase) * 2.4 * unitScale;
+        const by = clamp(anchor.dewY + bob, 76, this.height - 96);
+        const r = 15.0 * unitScale;
 
-      ctx.save();
-      ctx.translate(bx, by);
+        ctx.save();
+        ctx.translate(bx, by);
 
-      ctx.fillStyle = 'rgba(255, 246, 204, 0.5)';
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 1.28, 0, Math.PI * 2);
-      ctx.fill();
+        ctx.fillStyle = 'rgba(255, 246, 204, 0.5)';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.26, 0, Math.PI * 2);
+        ctx.fill();
 
-      ctx.fillStyle = '#f8e497';
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fill();
+        ctx.fillStyle = '#f8e497';
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
 
-      ctx.save();
-      ctx.clip();
-      ctx.fillStyle = 'rgba(218, 166, 68, 0.34)';
-      ctx.beginPath();
-      ctx.arc(r * 0.35, r * 0.32, r * 0.96, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+        ctx.save();
+        ctx.clip();
+        ctx.fillStyle = 'rgba(218, 166, 68, 0.34)';
+        ctx.beginPath();
+        ctx.arc(r * 0.35, r * 0.32, r * 0.96, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
 
-      setInkStroke(ctx, 1.85 * unitScale, INK_DARK);
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.stroke();
+        setInkStroke(ctx, 1.8 * unitScale, INK_DARK);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
 
-      ctx.fillStyle = '#fffdf4';
-      ctx.beginPath();
-      ctx.arc(-r * 0.36, -r * 0.36, r * 0.17, 0, Math.PI * 2);
-      ctx.fill();
+        ctx.fillStyle = '#fffdf4';
+        ctx.beginPath();
+        ctx.arc(-r * 0.36, -r * 0.36, r * 0.17, 0, Math.PI * 2);
+        ctx.fill();
 
-      ctx.fillStyle = INK_DARK;
-      ctx.font = `700 ${Math.round(12 * unitScale)}px "PingFang SC", "Microsoft YaHei", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`+${wholeDew}`, 0, 1);
+        ctx.fillStyle = INK_DARK;
+        ctx.font = `700 ${Math.round(11.5 * unitScale)}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`+${anchor.dewAmount}`, 0, 1);
+        ctx.restore();
 
-      ctx.restore();
-
-      this.hitRegions.push({
-        target: { type: 'dew', slotId: slot.id, x: bx, y: by },
-        x: bx,
-        y: by,
-        rx: r * 1.35,
-        ry: r * 1.35,
-      });
+        const dewHitR = Math.max(26, r * 1.65);
+        this.hitRegions.push({
+          target: { type: 'dew', slotId: anchor.slotId, x: bx, y: by },
+          priority: 4,
+          x: bx,
+          y: by,
+          rx: dewHitR,
+          ry: dewHitR,
+        });
+      }
     }
   }
 
