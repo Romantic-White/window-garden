@@ -575,4 +575,19 @@ export class GardenStore {
     saveGardenState(this.state);
     this.emit();
   }
+
+  /**
+   * Reloads freshly imported state directly from localStorage, updating lastSavedAt
+   * to prevent unintended offline progress jumps and notifying all UI/canvas subscribers.
+   */
+  reloadFromStorage(): void {
+    const loaded = loadGardenState();
+    loaded.lastSavedAt = Date.now();
+    this.state = loaded;
+    this.offlineSummary = null;
+    this.saveCooldown = 0;
+    this.catPetCooldown = 0;
+    saveGardenState(this.state);
+    this.emit();
+  }
 }

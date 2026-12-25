@@ -5,6 +5,7 @@ import { GardenStore } from './sim/garden';
 import { saveGardenState } from './sim/storage';
 import { HudController } from './ui/hud';
 import { MarketDrawer } from './ui/marketDrawer';
+import { SaveManagerModal } from './ui/saveModal';
 import { initGameTooltips } from './ui/tooltip';
 
 function showToast(message: string): void {
@@ -34,7 +35,8 @@ function bootstrap(): void {
   const canvas = document.getElementById('garden-canvas') as HTMLCanvasElement | null;
   const hudRoot = document.getElementById('hud-root');
   const drawerRoot = document.getElementById('drawer-root');
-  if (!canvas || !hudRoot || !drawerRoot) return;
+  const saveModalRoot = document.getElementById('save-modal-root');
+  if (!canvas || !hudRoot || !drawerRoot || !saveModalRoot) return;
 
   const store = new GardenStore();
   initGameTooltips();
@@ -50,6 +52,18 @@ function bootstrap(): void {
 
   let zenMode = false;
 
+  const saveModal = new SaveManagerModal(saveModalRoot, store, {
+    onImported: () => {
+      store.reloadFromStorage();
+      sound.setWeather(store.state.weather);
+      sound.setEnabled(store.state.soundEnabled);
+      drawer.render();
+      hud.render();
+      showToast('窗台存档已导入并立即生效');
+    },
+    onToast: showToast,
+  });
+
   const hud = new HudController(hudRoot, store, sound, drawer, {
     onToggleZen: () => {
       zenMode = !zenMode;
@@ -57,8 +71,13 @@ function bootstrap(): void {
       document.body.classList.toggle('zen-mode', zenMode);
       if (zenMode) {
         drawer.close();
+        saveModal.close();
         hud.render();
       }
+    },
+    onOpenSave: () => {
+      drawer.close();
+      saveModal.toggle();
     },
     onToast: showToast,
   });
@@ -132,7 +151,9 @@ function bootstrap(): void {
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (zenMode) {
+      if (saveModal.opened) {
+        saveModal.close();
+      } else if (zenMode) {
         zenMode = false;
         renderer.zenMode = false;
         document.body.classList.remove('zen-mode');

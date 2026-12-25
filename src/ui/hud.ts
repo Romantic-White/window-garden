@@ -6,6 +6,7 @@ import type { DrawerTab, MarketDrawer } from './marketDrawer';
 
 export interface HudCallbacks {
   onToggleZen: () => void;
+  onOpenSave: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -104,6 +105,7 @@ export class HudController {
               <button class="icon-btn ${soundOn ? 'active' : ''}" data-action="sound" data-tip="环境白噪音与风铃">
                 ${soundOn ? '白噪音 · 开' : '静音'}
               </button>
+              <button class="icon-btn" data-action="open-save" data-tip="备份、复制存档码或导入已有窗台">存档</button>
               <button class="icon-btn" data-action="zen" data-tip="隐藏界面，纯粹赏景">纯粹赏景</button>
             </div>
           </div>
@@ -195,6 +197,9 @@ export class HudController {
         this.callbacks.onToast(next ? '已开启窗边柔和环境音' : '已切换为静音');
         break;
       }
+      case 'open-save':
+        this.callbacks.onOpenSave();
+        break;
       case 'zen':
         this.callbacks.onToggleZen();
         break;
