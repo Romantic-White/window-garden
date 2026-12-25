@@ -8,7 +8,6 @@ import {
   getCatForegroundImage,
   getMacrameCradleImage,
   getMacrameFrontImage,
-  getWoodStoolImage,
   isImageReady,
   preloadGardenAssets,
 } from './assets';
@@ -43,8 +42,8 @@ const ATMOSPHERES: Record<TimePeriod, AtmosphereGrade> = {
     sunbeamAlpha: 0.24,
     nightMix: 0.04,
     lampMix: 0.2,
-    unitTintColor: '#f5d4ce',
-    unitTintAlpha: 0.15,
+    unitTintColor: '#f6dad3',
+    unitTintAlpha: 0.09,
   },
   afternoon: {
     multiplyColor: '#ffffff',
@@ -53,8 +52,8 @@ const ATMOSPHERES: Record<TimePeriod, AtmosphereGrade> = {
     sunbeamAlpha: 0.14,
     nightMix: 0,
     lampMix: 0.08,
-    unitTintColor: '#f2e0c2',
-    unitTintAlpha: 0.14,
+    unitTintColor: '#f6e8ce',
+    unitTintAlpha: 0.06,
   },
   dusk: {
     multiplyColor: '#e49f84',
@@ -63,8 +62,8 @@ const ATMOSPHERES: Record<TimePeriod, AtmosphereGrade> = {
     sunbeamAlpha: 0.24,
     nightMix: 0.25,
     lampMix: 0.65,
-    unitTintColor: '#e8a878',
-    unitTintAlpha: 0.21,
+    unitTintColor: '#e8aa7c',
+    unitTintAlpha: 0.17,
   },
   night: {
     multiplyColor: '#56648c',
@@ -73,8 +72,8 @@ const ATMOSPHERES: Record<TimePeriod, AtmosphereGrade> = {
     sunbeamAlpha: 0.04,
     nightMix: 0.92,
     lampMix: 1.0,
-    unitTintColor: '#586c96',
-    unitTintAlpha: 0.22,
+    unitTintColor: '#5c7098',
+    unitTintAlpha: 0.18,
   },
 };
 
@@ -199,9 +198,8 @@ interface BgRect {
 const BG_W = 1344;
 const BG_H = 756;
 
-/** Exact pixel crop rect of cat-foreground.png on bg-sill.jpg (1344x756) */
-const CAT_FG_CROP = { x: 878, y: 444, w: 166, h: 114 } as const;
-const STOOL_ASPECT = 310 / 271;
+/** Exact pixel crop rect of cat-foreground.png on unified fine-line bg-sill.jpg (1344x756) */
+const CAT_FG_CROP = { x: 946, y: 500, w: 124, h: 76 } as const;
 const MACRAME_ASPECT = 631 / 244;
 
 const CAT_QUOTES = [
@@ -310,8 +308,8 @@ export class SceneRenderer {
 
     for (let i = 0; i < 42; i++) {
       this.stars.push({
-        ix: 0.245 + rand() * 0.51,
-        iy: 0.065 + rand() * 0.36,
+        ix: 0.24 + rand() * 0.52,
+        iy: 0.19 + rand() * 0.26,
         r: 1.0 + rand() * 1.5,
         phase: rand() * Math.PI * 2,
         fourPoint: i % 4 === 0,
@@ -407,18 +405,22 @@ export class SceneRenderer {
 
   private traceWindowGlassPanes(ctx: CanvasRenderingContext2D, bg: BgRect): void {
     ctx.beginPath();
-    ctx.moveTo(bg.x + 0.254 * bg.w, bg.y + 0.044 * bg.h);
-    ctx.lineTo(bg.x + 0.486 * bg.w, bg.y + 0.044 * bg.h);
-    ctx.lineTo(bg.x + 0.486 * bg.w, bg.y + 0.706 * bg.h);
-    ctx.lineTo(bg.x + 0.233 * bg.w, bg.y + 0.706 * bg.h);
-    ctx.lineTo(bg.x + 0.233 * bg.w, bg.y + 0.305 * bg.h);
+    // Left glass pane cleanly traced ABOVE the two built-in oak stepped shelves
+    ctx.moveTo(bg.x + 0.2292 * bg.w, bg.y + 0.1746 * bg.h);
+    ctx.lineTo(bg.x + 0.4792 * bg.w, bg.y + 0.1746 * bg.h);
+    ctx.lineTo(bg.x + 0.4792 * bg.w, bg.y + 0.6495 * bg.h);
+    ctx.lineTo(bg.x + 0.4278 * bg.w, bg.y + 0.6495 * bg.h);
+    ctx.lineTo(bg.x + 0.4293 * bg.w, bg.y + 0.6124 * bg.h);
+    ctx.lineTo(bg.x + 0.2292 * bg.w, bg.y + 0.6124 * bg.h);
     ctx.closePath();
 
-    ctx.moveTo(bg.x + 0.514 * bg.w, bg.y + 0.044 * bg.h);
-    ctx.lineTo(bg.x + 0.746 * bg.w, bg.y + 0.044 * bg.h);
-    ctx.lineTo(bg.x + 0.766 * bg.w, bg.y + 0.305 * bg.h);
-    ctx.lineTo(bg.x + 0.766 * bg.w, bg.y + 0.706 * bg.h);
-    ctx.lineTo(bg.x + 0.514 * bg.w, bg.y + 0.706 * bg.h);
+    // Right glass pane cleanly traced ABOVE the center shelf & sleeping kitten ears
+    ctx.moveTo(bg.x + 0.5179 * bg.w, bg.y + 0.1746 * bg.h);
+    ctx.lineTo(bg.x + 0.7693 * bg.w, bg.y + 0.1746 * bg.h);
+    ctx.lineTo(bg.x + 0.7693 * bg.w, bg.y + 0.668 * bg.h);
+    ctx.lineTo(bg.x + 0.6339 * bg.w, bg.y + 0.668 * bg.h);
+    ctx.lineTo(bg.x + 0.6339 * bg.w, bg.y + 0.6495 * bg.h);
+    ctx.lineTo(bg.x + 0.5179 * bg.w, bg.y + 0.6495 * bg.h);
     ctx.closePath();
   }
 
@@ -554,11 +556,11 @@ export class SceneRenderer {
       uCtx.fillRect(bx, by, bw, bh);
     }
 
-    // Subtle directional room lighting (warm upper-left window / sconce rim -> gentle warm-brown underside)
+    // Subtle directional room lighting (warm upper-left window / sconce rim -> gentle warm underside)
     const dirGrad = uCtx.createLinearGradient(bx, by, bx + bw, by + bh);
-    dirGrad.addColorStop(0, `rgba(255, 245, 218, ${0.07 + grade.lampMix * 0.1})`);
+    dirGrad.addColorStop(0, `rgba(255, 246, 222, ${0.04 + grade.lampMix * 0.09})`);
     dirGrad.addColorStop(0.5, 'rgba(255, 240, 210, 0)');
-    dirGrad.addColorStop(1, `rgba(82, 58, 40, ${0.09 + grade.nightMix * 0.06})`);
+    dirGrad.addColorStop(1, `rgba(82, 58, 40, ${0.05 + grade.nightMix * 0.06})`);
     uCtx.fillStyle = dirGrad;
     uCtx.fillRect(bx, by, bw, bh);
 
@@ -623,7 +625,7 @@ export class SceneRenderer {
 
       const moonVis = clamp((grade.nightMix - 0.3) / 0.6, 0, 1) * (1 - this.rainBlend * 0.55);
       if (moonVis > 0.02) {
-        const mp = this.bgToScreen(bg, 0.64, 0.2);
+        const mp = this.bgToScreen(bg, 0.62, 0.275);
         const mr = 18 * bg.scale;
         const halo = ctx.createRadialGradient(mp.x, mp.y, mr * 0.4, mp.x, mp.y, mr * 3.2);
         halo.addColorStop(0, `rgba(255, 246, 206, ${0.42 * moonVis})`);
@@ -815,9 +817,8 @@ export class SceneRenderer {
     unitScale: number,
     windStrength: number,
   ): void {
-    // True painter's depth order: hanging -> raised round oak stools -> front wooden sill!
+    // True painter's depth order: hanging -> rear built-in oak shelves -> front oak windowsill!
     const order = ['hanging', 'stand', 'sill'] as const;
-    const stoolImg = getWoodStoolImage();
     const macrameImg = getMacrameCradleImage();
     const macrameFrontImg = getMacrameFrontImage();
 
@@ -834,11 +835,12 @@ export class SceneRenderer {
         const isHovered = this.hoveredSlotId === slot.id;
 
         if (slot.kind === 'hanging') {
-          const swing = Math.sin(this.time * 1.05 + idx * 1.7) * 0.025 * windStrength;
-          const macW = 132 * baseScale;
+          const swing = Math.sin(this.time * 1.05 + idx * 1.7) * 0.022 * windStrength;
+          const macW = 128 * baseScale;
           const macH = macW * MACRAME_ASPECT;
-          const macTopY = 7 * unitScale;
-          const potBottomY = macTopY + macH * 0.785;
+          // Hook top wooden ring inner opening directly onto the real painted brass hook at (anchor.x, anchor.y)!
+          const macTopY = -macH * 0.032;
+          const potBottomY = macTopY + macH * 0.798;
 
           const toWorld = (lx: number, ly: number) => ({
             x: anchor.x + lx * Math.cos(swing) - ly * Math.sin(swing),
@@ -859,9 +861,9 @@ export class SceneRenderer {
                 careLocalY: -50 * baseScale,
               };
 
-              const halfW = Math.max(macW * 0.85, 136 * baseScale);
-              const boxTop = anchor.y - 16 * unitScale;
-              const boxH = macTopY + macH + 92 * baseScale;
+              const halfW = Math.max(macW * 0.88, 136 * baseScale);
+              const boxTop = anchor.y + macTopY - 12 * unitScale;
+              const boxH = macH + 108 * baseScale;
 
               this.drawHarmonizedUnit(
                 ctx,
@@ -873,49 +875,23 @@ export class SceneRenderer {
                 (uCtx) => {
                   uCtx.save();
                   uCtx.translate(anchor.x, anchor.y);
-
-                  // Riveted warm-wood bracket & antique brass hook anchored directly onto top window beam
-                  uCtx.fillStyle = '#9d6c44';
-                  uCtx.beginPath();
-                  uCtx.roundRect(-9 * unitScale, -5 * unitScale, 18 * unitScale, 6.5 * unitScale, 2.5 * unitScale);
-                  uCtx.fill();
-                  setInkStroke(uCtx, 1.45 * unitScale, INK_DARK);
-                  uCtx.stroke();
-
-                  uCtx.fillStyle = '#d8b062';
-                  uCtx.beginPath();
-                  uCtx.arc(0, 3.5 * unitScale, 4.6 * unitScale, 0, Math.PI * 2);
-                  uCtx.fill();
-                  setInkStroke(uCtx, 1.5 * unitScale, INK_DARK);
-                  uCtx.stroke();
-
-                  // Short matching warm-hemp tie loop connecting brass hook into top wooden ring
                   uCtx.rotate(swing);
-                  setInkStroke(uCtx, 3.6 * unitScale, INK_DARK);
-                  uCtx.beginPath();
-                  uCtx.moveTo(0, 4 * unitScale);
-                  uCtx.lineTo(0, macTopY + macH * 0.045);
-                  uCtx.stroke();
-                  setInkStroke(uCtx, 1.9 * unitScale, '#dfd0b4');
-                  uCtx.beginPath();
-                  uCtx.moveTo(0, 4 * unitScale);
-                  uCtx.lineTo(0, macTopY + macH * 0.045);
-                  uCtx.stroke();
 
-                  // 1. Back macramé cradle layer (top wooden ring, braided ropes, beads, back lattice, base pad, tassel)
+                  // 1. Back macramé cradle layer (top wooden ring hooked on real brass hook, 4 braided ropes,
+                  //    beads, back lattice, COMPLETE woven round base pad, and bottom tassel)
                   if (isImageReady(macrameImg)) {
                     uCtx.imageSmoothingEnabled = true;
                     uCtx.imageSmoothingQuality = 'high';
                     uCtx.drawImage(macrameImg, -macW * 0.5, macTopY, macW, macH);
                   }
 
-                  // 2. Soft seated contact shadow inside woven base pad
-                  uCtx.fillStyle = 'rgba(66, 44, 28, 0.24)';
+                  // 2. Soft seated contact shadow right on the woven base pad
+                  uCtx.fillStyle = 'rgba(66, 44, 28, 0.22)';
                   uCtx.beginPath();
-                  uCtx.ellipse(0, potBottomY - 2 * baseScale, metrics.width * 0.38, 7 * baseScale, 0, 0, Math.PI * 2);
+                  uCtx.ellipse(0, potBottomY - 2 * baseScale, metrics.width * 0.37, 6.5 * baseScale, 0, 0, Math.PI * 2);
                   uCtx.fill();
 
-                  // 3. Complete empty pot nestled inside the macramé basket
+                  // 3. Complete empty pot resting cleanly ON TOP of the woven base pad
                   drawPot(uCtx, pot, 0, potBottomY, {
                     scale: baseScale,
                     moisture: placement.moisture,
@@ -924,7 +900,7 @@ export class SceneRenderer {
                     hovered: isHovered,
                   });
 
-                  // 4. Plant + front lip + front macramé diamond lattice layering
+                  // 4. Plant + front lip + surgical front macramé diamond cords (ZERO flat base pad in front!)
                   if (plant.trailing) {
                     if (isImageReady(macrameFrontImg)) {
                       uCtx.drawImage(macrameFrontImg, -macW * 0.5, macTopY, macW, macH);
@@ -991,28 +967,12 @@ export class SceneRenderer {
               });
             }
           } else if (!this.zenMode) {
-            // Empty hanging slot shows the charming real watercolor macramé cradle waiting for a pot!
             const halfW = macW * 0.72;
-            const boxTop = anchor.y - 14 * unitScale;
-            const boxH = macTopY + macH + 24 * baseScale;
+            const boxTop = anchor.y + macTopY - 8 * unitScale;
+            const boxH = macH + 20 * baseScale;
             this.drawHarmonizedUnit(ctx, anchor.x - halfW, boxTop, halfW * 2, boxH, grade, (uCtx) => {
               uCtx.save();
               uCtx.translate(anchor.x, anchor.y);
-
-              uCtx.fillStyle = '#9d6c44';
-              uCtx.beginPath();
-              uCtx.roundRect(-9 * unitScale, -5 * unitScale, 18 * unitScale, 6.5 * unitScale, 2.5 * unitScale);
-              uCtx.fill();
-              setInkStroke(uCtx, 1.45 * unitScale, INK_DARK);
-              uCtx.stroke();
-
-              uCtx.fillStyle = '#d8b062';
-              uCtx.beginPath();
-              uCtx.arc(0, 3.5 * unitScale, 4.6 * unitScale, 0, Math.PI * 2);
-              uCtx.fill();
-              setInkStroke(uCtx, 1.5 * unitScale, INK_DARK);
-              uCtx.stroke();
-
               uCtx.rotate(swing);
               uCtx.globalAlpha = isHovered ? 0.96 : 0.76;
               if (isImageReady(macrameImg)) {
@@ -1053,67 +1013,35 @@ export class SceneRenderer {
           continue;
         }
 
-        // Raised watercolor round oak tripod stools (`stand`) & front wooden windowsill (`sill`)
-        const isStand = slot.kind === 'stand';
-        const stoolW = isStand ? 136 * baseScale : 0;
-        const stoolH = isStand ? stoolW * STOOL_ASPECT : 0;
-        // Circular oak tabletop center sits cleanly at 15.6% from top of wood-stool.png
-        const stoolTopY = anchor.y - stoolH * 0.156;
-        const stoolFootY = stoolTopY + stoolH * 0.975;
-
-        // Grounded warm cast shadow directly on the painted oak windowsill BEFORE harmonized blit!
-        if (isStand) {
-          ctx.save();
-          const shRx = stoolW * 0.52;
-          const shRy = 9.5 * baseScale;
-          const shGrad = ctx.createRadialGradient(
-            anchor.x + 3 * baseScale,
-            stoolFootY,
-            shRx * 0.15,
-            anchor.x + 3 * baseScale,
-            stoolFootY,
-            shRx,
-          );
-          shGrad.addColorStop(0, 'rgba(68, 45, 28, 0.32)');
-          shGrad.addColorStop(0.65, WARM_GROUND_SHADOW);
-          shGrad.addColorStop(1, 'rgba(68, 45, 28, 0)');
-          ctx.fillStyle = shGrad;
-          ctx.beginPath();
-          ctx.ellipse(anchor.x + 3 * baseScale, stoolFootY, shRx, shRy, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        } else if (placement) {
-          const pot = POT_MAP[placement.potId];
-          if (pot) {
-            const metrics = getPotMetrics(pot, baseScale);
-            ctx.save();
-            const shadowRx = metrics.width * 0.44;
-            const shadowRy = Math.max(7, metrics.width * 0.115);
-            const shGrad = ctx.createRadialGradient(
-              anchor.x + 3.5 * baseScale,
-              anchor.y - 1 * baseScale,
-              shadowRx * 0.16,
-              anchor.x + 3.5 * baseScale,
-              anchor.y - 1 * baseScale,
-              shadowRx,
-            );
-            shGrad.addColorStop(0, 'rgba(68, 45, 28, 0.34)');
-            shGrad.addColorStop(0.66, WARM_GROUND_SHADOW);
-            shGrad.addColorStop(1, 'rgba(68, 45, 28, 0)');
-            ctx.fillStyle = shGrad;
-            ctx.beginPath();
-            ctx.ellipse(anchor.x + 3.5 * baseScale, anchor.y - 1 * baseScale, shadowRx, shadowRy, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-          }
-        }
-
+        // Built-in stepped oak plant shelves (`stand`) & spacious front oak windowsill (`sill`)
         if (placement) {
           const pot = POT_MAP[placement.potId];
           const plant = PLANT_MAP[placement.plantId];
           if (!pot || !plant) continue;
 
           const metrics = getPotMetrics(pot, baseScale);
+
+          // Grounded soft oval contact shadow resting directly on the native painted oak surface
+          ctx.save();
+          const shadowRx = metrics.width * 0.44;
+          const shadowRy = Math.max(6.5, metrics.width * 0.11);
+          const shGrad = ctx.createRadialGradient(
+            anchor.x + 3 * baseScale,
+            anchor.y - 1 * baseScale,
+            shadowRx * 0.16,
+            anchor.x + 3 * baseScale,
+            anchor.y - 1 * baseScale,
+            shadowRx,
+          );
+          shGrad.addColorStop(0, 'rgba(68, 45, 28, 0.34)');
+          shGrad.addColorStop(0.66, WARM_GROUND_SHADOW);
+          shGrad.addColorStop(1, 'rgba(68, 45, 28, 0)');
+          ctx.fillStyle = shGrad;
+          ctx.beginPath();
+          ctx.ellipse(anchor.x + 3 * baseScale, anchor.y - 1 * baseScale, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
           const soilScreenY = anchor.y + metrics.soilY;
           let bounds = {
             topY: -100 * baseScale,
@@ -1125,7 +1053,7 @@ export class SceneRenderer {
 
           const halfW = 136 * baseScale;
           const topPad = 318 * baseScale;
-          const botPad = isStand ? Math.max(stoolH * 0.88, 96 * baseScale) : 92 * baseScale;
+          const botPad = 94 * baseScale;
 
           this.drawHarmonizedUnit(
             ctx,
@@ -1135,22 +1063,6 @@ export class SceneRenderer {
             topPad + botPad,
             grade,
             (uCtx) => {
-              // 1. Round oak tripod stool underneath elevated stand slots
-              if (isStand && isImageReady(stoolImg)) {
-                uCtx.imageSmoothingEnabled = true;
-                uCtx.imageSmoothingQuality = 'high';
-                uCtx.drawImage(stoolImg, anchor.x - stoolW * 0.5, stoolTopY, stoolW, stoolH);
-
-                // Soft seated pot contact shadow right on the circular oak tabletop!
-                const tRx = metrics.width * 0.41;
-                const tRy = Math.max(6, metrics.width * 0.11);
-                uCtx.fillStyle = 'rgba(72, 46, 26, 0.28)';
-                uCtx.beginPath();
-                uCtx.ellipse(anchor.x + 2 * baseScale, anchor.y - 1 * baseScale, tRx, tRy, 0, 0, Math.PI * 2);
-                uCtx.fill();
-              }
-
-              // 2. Empty pot seated squarely on oak tabletop or windowsill
               drawPot(uCtx, pot, anchor.x, anchor.y, {
                 scale: baseScale,
                 moisture: placement.moisture,
@@ -1159,7 +1071,6 @@ export class SceneRenderer {
                 hovered: isHovered,
               });
 
-              // 3. Standalone plant anchored in pot soil
               bounds = drawPlant(uCtx, plant, anchor.x, soilScreenY, {
                 scale: baseScale,
                 growthProgress: placement.growthProgress,
@@ -1172,7 +1083,6 @@ export class SceneRenderer {
                 bounce: placement.bounceAnim,
               });
 
-              // 4. Natural front-lip occlusion for upright plants
               if (!plant.trailing) {
                 drawPotFrontLip(uCtx, pot, anchor.x, anchor.y, baseScale);
               }
@@ -1222,23 +1132,6 @@ export class SceneRenderer {
             scale: baseScale,
           });
         } else if (!this.zenMode) {
-          // Empty stand still renders the real watercolor round oak stool waiting for a pot!
-          if (isStand && isImageReady(stoolImg)) {
-            this.drawHarmonizedUnit(
-              ctx,
-              anchor.x - stoolW * 0.6,
-              stoolTopY - 8,
-              stoolW * 1.2,
-              stoolH + 16,
-              grade,
-              (uCtx) => {
-                uCtx.imageSmoothingEnabled = true;
-                uCtx.imageSmoothingQuality = 'high';
-                uCtx.drawImage(stoolImg, anchor.x - stoolW * 0.5, stoolTopY, stoolW, stoolH);
-              },
-            );
-          }
-
           ctx.save();
           ctx.translate(anchor.x, anchor.y - 4 * baseScale);
           ctx.fillStyle = isHovered ? 'rgba(248, 238, 212, 0.88)' : 'rgba(244, 232, 206, 0.64)';
@@ -1368,8 +1261,8 @@ export class SceneRenderer {
     bg: BgRect,
     scale: number,
   ): void {
-    const catCenter = this.bgToScreen(bg, 0.785, 0.755);
-    const catHead = this.bgToScreen(bg, 0.74, 0.64);
+    const catCenter = this.bgToScreen(bg, 0.812, 0.798);
+    const catHead = this.bgToScreen(bg, 0.762, 0.7);
 
     if (this.hoveredCat) {
       ctx.save();
@@ -1377,7 +1270,7 @@ export class SceneRenderer {
       ctx.lineWidth = 2.4 * scale;
       ctx.setLineDash([6 * scale, 5 * scale]);
       ctx.beginPath();
-      ctx.ellipse(catCenter.x, catCenter.y + 4 * scale, 118 * bg.scale, 66 * bg.scale, 0, 0, Math.PI * 2);
+      ctx.ellipse(catCenter.x, catCenter.y + 4 * scale, 134 * bg.scale, 70 * bg.scale, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -1436,8 +1329,8 @@ export class SceneRenderer {
       priority: 2,
       x: catCenter.x,
       y: catCenter.y,
-      rx: 130 * bg.scale,
-      ry: 84 * bg.scale,
+      rx: 148 * bg.scale,
+      ry: 86 * bg.scale,
     });
   }
 
@@ -1455,7 +1348,7 @@ export class SceneRenderer {
     }
 
     if (grade.lampMix > 0.04) {
-      const bulb = this.bgToScreen(bg, 0.072, 0.305);
+      const bulb = this.bgToScreen(bg, 0.0714, 0.2275);
 
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
