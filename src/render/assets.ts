@@ -23,7 +23,7 @@ export function isImageReady(img: HTMLImageElement | undefined): img is HTMLImag
   return Boolean(img && img.complete && img.naturalWidth > 0);
 }
 
-/** Kick off eager background preload of bg-sill + all 8 pots + 8 plants + 8 combos */
+/** Eagerly preloads bg-sill + 8 standalone empty pots + 8 standalone plants */
 export function preloadGardenAssets(): void {
   loadImage('assets/bg-sill.jpg');
   for (const pot of POTS) {
@@ -31,7 +31,6 @@ export function preloadGardenAssets(): void {
   }
   for (const plant of PLANTS) {
     loadImage(plant.plantImagePath);
-    loadImage(plant.comboImagePath);
   }
 }
 

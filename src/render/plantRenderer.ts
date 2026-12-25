@@ -13,7 +13,7 @@ export interface PlantRenderOptions {
   windStrength: number;
   /** 0..1 night tint factor */
   nightMix?: number;
-  /** Rim half-width of the pot */
+  /** Rim half-width of the hosting pot (used to adapt trailing crown fit naturally!) */
   potRimHalfW?: number;
   /** Optional gentle care event */
   careEvent?: CareEventKind | null;
@@ -25,14 +25,16 @@ export interface PlantRenderOptions {
 
 /**
  * Generous botanical growth stages so even newly planted sprouts (Stage 0) look cute & balanced
- * inside any pot (~65% rim width), progressing up to a lush full-bloom crown at Stage 3!
+ * inside any pot (~68% rim width), progressing up to a lush full-bloom crown at Stage 3.
  */
 const STAGE_SCALES = [0.68, 0.82, 0.94, 1.08] as const;
 const TRIM_PAD = 4;
 
 /**
- * Draws the real hand-painted transparent watercolor plant foliage PNG emerging from (x, y)
- * (the pot's soil center), smoothly scaled by growth stage with gentle pendulum wind-sway.
+ * Draws a pure standalone hand-painted watercolor plant PNG anchored at (x, y) — the pot's soil center.
+ * - Upright plants root gently inside the soil (occluded cleanly in front by `drawPotFrontLip`).
+ * - Trailing plants (`trailing: true`) adapt smoothly to the hosting pot's rim width and drape
+ *   organically IN FRONT of the pot body with zero hard cuts.
  */
 export function drawPlant(
   ctx: CanvasRenderingContext2D,
@@ -43,104 +45,68 @@ export function drawPlant(
 ): void {
   const stage = getGrowthStage(opts.growthProgress);
   const stageScale = STAGE_SCALES[stage];
-  const s = opts.scale * stageScale;
   const img = getPlantImage(plant.plantImagePath);
 
   const sway =
-    Math.sin(opts.time * 1.4 + opts.phase) * 0.036 * opts.windStrength +
-    Math.sin(opts.time * 2.5 + opts.phase * 1.6) * 0.012 * opts.windStrength;
+    Math.sin(opts.time * 1.4 + opts.phase) * 0.032 * opts.windStrength +
+    Math.sin(opts.time * 2.5 + opts.phase * 1.6) * 0.011 * opts.windStrength;
   const bounceScale = opts.bounce ? 1 + Math.sin(opts.bounce * Math.PI) * 0.065 : 1;
 
   const contentH = Math.max(1, plant.naturalHeight - TRIM_PAD * 2);
-  const pxScale = (plant.displayHeight * s) / contentH;
+  let effectiveScale = opts.scale * stageScale;
+
+  // Trailing plants adapt subtly to hosting pot rim width so vines hug any pot harmoniously
+  if (plant.trailing && opts.potRimHalfW) {
+    const targetRim = 41 * opts.scale;
+    const rimAdapt = Math.max(0.88, Math.min(1.14, opts.potRimHalfW / Math.max(1, targetRim)));
+    effectiveScale *= rimAdapt;
+  }
+
+  const pxScale = (plant.displayHeight * effectiveScale) / contentH;
   const drawW = plant.naturalWidth * pxScale;
   const drawH = plant.naturalHeight * pxScale;
   const bottomPadPx = TRIM_PAD * pxScale;
-  const sinkY = (plant.anchorSinkRatio ?? 0.05) * (plant.displayHeight * s) + bottomPadPx;
 
   ctx.save();
   ctx.translate(x, y);
+
+  // Subtle warm root-soil contact shadow right where stems meet the earth
+  const rootRx = Math.min(opts.potRimHalfW ? opts.potRimHalfW * 0.72 : 28 * opts.scale, drawW * 0.28);
+  const rootRy = Math.max(3.5, rootRx * 0.24);
+  ctx.fillStyle = 'rgba(62, 40, 24, 0.24)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2 * opts.scale, rootRx, rootRy, 0, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.scale(bounceScale, bounceScale > 1 ? 1 / Math.sqrt(bounceScale) : 1);
   ctx.rotate(sway);
 
-  if (isImageReady(img)) {
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, -drawW * 0.5, -drawH + sinkY, drawW, drawH);
-  }
-
-  // Optional gentle care visitor (hand-inked ladybug or dust puff)
-  if (opts.careEvent && stage >= 1) {
-    drawCareEvent(ctx, opts.careEvent, opts.scale, opts.time, opts.phase, -drawH * 0.44);
-  }
-
-  // Optional sparkling watering droplets
-  if (opts.waterSparkle && opts.waterSparkle > 0) {
-    drawWaterSparkles(ctx, opts.scale, opts.waterSparkle, opts.time);
-  }
-
-  ctx.restore();
-}
-
-/**
- * Draws the seamless unified hand-painted combo PNG (used when hanging pothos sits in its signature rattan basket).
- * Anchored at top center of the rope loop (0, 0) so the entire hanging planter swings organically!
- */
-export function drawHangingComboSprite(
-  ctx: CanvasRenderingContext2D,
-  plant: PlantDef,
-  displayHeight: number,
-  growthProgress: number,
-  opts: {
-    scale: number;
-    time: number;
-    phase: number;
-    careEvent?: CareEventKind | null;
-    waterSparkle?: number;
-    bounce?: number;
-    hovered?: boolean;
-  },
-): { width: number; height: number } {
-  const img = getPlantImage(plant.comboImagePath);
-  const stage = getGrowthStage(growthProgress);
-  const bounceScale = opts.bounce ? 1 + Math.sin(opts.bounce * Math.PI) * 0.05 : 1;
-  // Natural combo aspect from 246x339
-  const aspect = isImageReady(img) ? img.naturalWidth / img.naturalHeight : 246 / 339;
-  const drawH = displayHeight * (0.9 + stage * 0.045);
-  const drawW = drawH * aspect;
-
-  ctx.save();
-  ctx.scale(bounceScale, 1 / Math.sqrt(bounceScale));
-
-  if (opts.hovered) {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255, 248, 222, 0.92)';
-    ctx.lineWidth = 2.6 * opts.scale;
-    ctx.setLineDash([5 * opts.scale, 4 * opts.scale]);
-    ctx.beginPath();
-    ctx.ellipse(0, drawH * 0.58, drawW * 0.48, drawH * 0.36, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+  let drawTopY: number;
+  if (plant.trailing) {
+    // Anchor crown base right onto soil center while cascading vines flow freely below!
+    const anchorFromTop = plant.anchorFromTopRatio ?? 0.34;
+    drawTopY = -drawH * anchorFromTop;
+  } else {
+    const sinkY = (plant.anchorSinkRatio ?? 0.09) * (plant.displayHeight * effectiveScale) + bottomPadPx;
+    drawTopY = -drawH + sinkY;
   }
 
   if (isImageReady(img)) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, -drawW * 0.5, 0, drawW, drawH);
+    ctx.drawImage(img, -drawW * 0.5, drawTopY, drawW, drawH);
   }
 
   if (opts.careEvent && stage >= 1) {
-    drawCareEvent(ctx, opts.careEvent, opts.scale, opts.time, opts.phase, drawH * 0.45);
+    const careY = plant.trailing ? drawTopY + drawH * 0.3 : drawTopY + drawH * 0.52;
+    drawCareEvent(ctx, opts.careEvent, opts.scale, opts.time, opts.phase, careY);
   }
+
   if (opts.waterSparkle && opts.waterSparkle > 0) {
-    ctx.save();
-    ctx.translate(0, drawH * 0.65);
     drawWaterSparkles(ctx, opts.scale, opts.waterSparkle, opts.time);
-    ctx.restore();
   }
 
   ctx.restore();
-  return { width: drawW, height: drawH };
 }
 
 /** Gentle interactive care visitor: cute hand-inked seven-spot ladybug or fluffy warm dust puff */

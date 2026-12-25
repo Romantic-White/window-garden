@@ -16,14 +16,18 @@ export interface PotRenderOptions {
 }
 
 export interface PotMetrics {
-  /** Y offset from pot bottom center (0, 0) up to soil surface center */
+  /** Y offset from pot bottom center (0, 0) up to soil center */
   soilY: number;
+  /** Y offset from pot bottom center (0, 0) up to front rim edge */
+  frontRimY: number;
   /** Half-width of the pot opening */
   rimHalfW: number;
-  /** Visual pot width */
+  /** Visual pot draw width */
   width: number;
-  /** Visual pot height */
+  /** Visual pot draw height */
   height: number;
+  /** Bottom transparent padding in draw pixels */
+  bottomPadPx: number;
 }
 
 /** All extracted PNGs carry a uniform 4px transparent margin around content */
@@ -37,17 +41,20 @@ export function getPotMetrics(pot: PotDef, scale: number): PotMetrics {
   const drawW = pot.naturalWidth * pxScale;
   const drawH = pot.naturalHeight * pxScale;
   const soilFromContentBot = Math.max(0, pot.soilOffsetFromBottom - TRIM_PAD);
+  const frontRimFromContentBot = Math.max(0, pot.frontRimOffsetFromBottom - TRIM_PAD);
+
   return {
     soilY: -soilFromContentBot * pxScale,
-    rimHalfW: (contentW * pxScale) * 0.44,
+    frontRimY: -frontRimFromContentBot * pxScale,
+    rimHalfW: contentW * pxScale * 0.44,
     width: drawW,
     height: drawH,
+    bottomPadPx: TRIM_PAD * pxScale,
   };
 }
 
 /**
- * Draws the real hand-painted transparent watercolor pot PNG anchored at (x, y)
- * (bottom center resting point on the wooden sill).
+ * Draws the complete pure empty-pot PNG anchored at (x, y) (bottom center resting point).
  */
 export function drawPot(
   ctx: CanvasRenderingContext2D,
@@ -62,9 +69,8 @@ export function drawPot(
   ctx.save();
   ctx.translate(x, y);
 
-  // Soft warm contact shadow grounding the hand-painted pot onto the oak windowsill
   if (opts.drawShadow) {
-    const shadowRx = metrics.width * 0.44;
+    const shadowRx = metrics.width * 0.43;
     const shadowRy = Math.max(6, metrics.width * 0.11);
     const shGrad = ctx.createRadialGradient(
       3 * opts.scale,
@@ -83,7 +89,6 @@ export function drawPot(
     ctx.fill();
   }
 
-  // Gentle warm cream hover indicator
   if (opts.hovered) {
     ctx.save();
     ctx.strokeStyle = 'rgba(255, 248, 222, 0.92)';
@@ -106,11 +111,10 @@ export function drawPot(
   if (isImageReady(img)) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    const bottomPadPx = (TRIM_PAD / Math.max(1, pot.naturalHeight)) * metrics.height;
     ctx.drawImage(
       img,
       -metrics.width * 0.5,
-      -metrics.height + bottomPadPx,
+      -metrics.height + metrics.bottomPadPx,
       metrics.width,
       metrics.height,
     );
@@ -118,4 +122,63 @@ export function drawPot(
 
   ctx.restore();
   return metrics;
+}
+
+/**
+ * Draws ONLY the front lip of the pot (including sculpted cat ears on `cat_cream`)
+ * OVER an upright plant's stem base so every plant sits naturally INSIDE the pot soil!
+ */
+export function drawPotFrontLip(
+  ctx: CanvasRenderingContext2D,
+  pot: PotDef,
+  x: number,
+  y: number,
+  scale: number,
+): void {
+  const img = getPotImage(pot.imagePath);
+  if (!isImageReady(img)) return;
+
+  const m = getPotMetrics(pot, scale);
+  const left = -m.width * 0.5;
+  const top = -m.height + m.bottomPadPx;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+
+  if (pot.hasCatEars) {
+    // M-shaped front face mask: captures BOTH sculpted cat ears & front porcelain lip while
+    // leaving the recessed center soil opening behind the forehead clear for the plant stem!
+    const earTopY = top + m.height * 0.17;
+    const dipY = m.frontRimY - 2 * scale;
+    ctx.moveTo(left - 4, earTopY);
+    ctx.lineTo(-m.width * 0.27, earTopY);
+    ctx.lineTo(-m.width * 0.14, dipY);
+    ctx.lineTo(m.width * 0.14, dipY);
+    ctx.lineTo(m.width * 0.27, earTopY);
+    ctx.lineTo(left + m.width + 4, earTopY);
+    ctx.lineTo(left + m.width + 4, 8);
+    ctx.lineTo(left - 4, 8);
+    ctx.closePath();
+  } else {
+    // Smooth curved front rim lip following the pot's elliptical opening
+    ctx.moveTo(left - 4, m.soilY - 1 * scale);
+    ctx.bezierCurveTo(
+      -m.width * 0.22,
+      m.frontRimY + 3.5 * scale,
+      m.width * 0.22,
+      m.frontRimY + 3.5 * scale,
+      left + m.width + 4,
+      m.soilY - 1 * scale,
+    );
+    ctx.lineTo(left + m.width + 4, 8);
+    ctx.lineTo(left - 4, 8);
+    ctx.closePath();
+  }
+
+  ctx.clip();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, left, top, m.width, m.height);
+  ctx.restore();
 }

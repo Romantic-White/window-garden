@@ -3,8 +3,9 @@ import { POT_MAP } from '../data/pots';
 import { resolveAssetUrl } from './assets';
 
 /**
- * Returns direct URLs to the real extracted transparent hand-painted watercolor PNGs
- * so Flower Market cards & Repot Studio match the live window garden 1:1.
+ * Pure decoupled asset URLs:
+ * - Flower Market "花盆阁" displays ONLY pure empty pot PNGs
+ * - Flower Market "花草坊" displays ONLY pure standalone plant PNGs
  */
 export function getPotThumbnail(potId: string): string {
   const pot = POT_MAP[potId];
@@ -12,11 +13,6 @@ export function getPotThumbnail(potId: string): string {
 }
 
 export function getPlantThumbnail(plantId: string): string {
-  const plant = PLANT_MAP[plantId];
-  return plant ? resolveAssetUrl(plant.comboImagePath) : '';
-}
-
-export function getPlantFoliageThumbnail(plantId: string): string {
   const plant = PLANT_MAP[plantId];
   return plant ? resolveAssetUrl(plant.plantImagePath) : '';
 }

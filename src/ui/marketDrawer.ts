@@ -2,15 +2,32 @@ import type { GardenSoundscape } from '../audio/soundscape';
 import { PLANT_MAP, PLANTS } from '../data/plants';
 import { POT_MAP, POTS } from '../data/pots';
 import { SLOT_MAP, SLOTS } from '../data/slots';
-import {
-  getPlantFoliageThumbnail,
-  getPlantThumbnail,
-  getPotThumbnail,
-} from '../render/thumbnail';
+import { getPlantImage, getPotImage } from '../render/assets';
+import { drawPlant } from '../render/plantRenderer';
+import { drawPot, drawPotFrontLip } from '../render/potRenderer';
+import { getPlantThumbnail, getPotThumbnail } from '../render/thumbnail';
 import type { GardenStore } from '../sim/garden';
-import { getGrowthStage, STAGE_NAMES, type PlantCategory } from '../types';
+import {
+  getGrowthStage,
+  STAGE_NAMES,
+  type PlantCategory,
+  type PotCategory,
+} from '../types';
 
 export type DrawerTab = 'plants' | 'pots' | 'slots' | 'arrange';
+
+const PLANT_GROUPS: Array<{ cat: PlantCategory; label: string }> = [
+  { cat: '花卉', label: '花卉 · 芬芳繁花' },
+  { cat: '观叶', label: '观叶 · 垂蔓绿意' },
+  { cat: '多肉', label: '多肉 · 萌态肉掌' },
+  { cat: '木本', label: '木本 · 微景盆栽' },
+];
+
+const POT_GROUPS: Array<{ cat: PotCategory; label: string }> = [
+  { cat: '雅致瓷盆', label: '雅致瓷盆' },
+  { cat: '陶木器皿', label: '陶木器皿' },
+  { cat: '悬吊花篮', label: '悬吊花篮' },
+];
 
 export class MarketDrawer {
   private root: HTMLElement;
@@ -20,10 +37,20 @@ export class MarketDrawer {
 
   private isOpen = false;
   private activeTab: DrawerTab = 'plants';
+
+  // Collapsible category state for 花草坊 & 花盆阁
   private plantFilter: '全部' | PlantCategory = '全部';
+  private potFilter: '全部' | PotCategory = '全部';
+  private openPlantGroups = new Set<PlantCategory>(['花卉', '观叶', '多肉', '木本']);
+  private openPotGroups = new Set<PotCategory>(['雅致瓷盆', '陶木器皿', '悬吊花篮']);
+
+  // Repot / Arrange studio state with mutually-exclusive dropdown pickers
   private selectedSlotId = 'sill-1';
   private draftPlantId = 'sakura';
   private draftPotId = 'blue_white';
+  private activePicker: 'none' | 'plant' | 'pot' = 'none';
+  private pickerPlantCat: '全部' | PlantCategory = '全部';
+  private pickerPotCat: '全部' | PotCategory = '全部';
 
   constructor(
     root: HTMLElement,
@@ -43,6 +70,7 @@ export class MarketDrawer {
   open(tab: DrawerTab = 'plants', focusSlotId?: string): void {
     this.isOpen = true;
     this.activeTab = tab;
+    this.activePicker = 'none';
     if (focusSlotId && this.store.state.unlockedSlotIds.includes(focusSlotId)) {
       this.selectSlot(focusSlotId);
     } else if (!this.store.state.unlockedSlotIds.includes(this.selectedSlotId)) {
@@ -56,6 +84,7 @@ export class MarketDrawer {
   close(): void {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this.activePicker = 'none';
     this.render();
   }
 
@@ -127,6 +156,10 @@ export class MarketDrawer {
         </div>
       </aside>
     `;
+
+    if (this.activeTab === 'arrange') {
+      this.paintLivePairPreview();
+    }
   }
 
   private renderTabBody(): string {
@@ -144,43 +177,81 @@ export class MarketDrawer {
 
   private renderPlantsTab(): string {
     const categories: Array<'全部' | PlantCategory> = ['全部', '花卉', '观叶', '多肉', '木本'];
-    const filtered =
+    const visibleGroups =
       this.plantFilter === '全部'
-        ? PLANTS
-        : PLANTS.filter((p) => p.category === this.plantFilter);
+        ? PLANT_GROUPS
+        : PLANT_GROUPS.filter((g) => g.cat === this.plantFilter);
 
     return `
-      <div class="filter-row">
-        ${categories
-          .map(
-            (cat) =>
-              `<button class="chip-btn ${this.plantFilter === cat ? 'active' : ''}" data-action="filter-plant" data-cat="${cat}">${cat}</button>`,
-          )
-          .join('')}
+      <div class="filter-bar">
+        <div class="filter-row">
+          ${categories
+            .map(
+              (cat) =>
+                `<button class="chip-btn ${this.plantFilter === cat ? 'active' : ''}" data-action="filter-plant" data-cat="${cat}">${cat}</button>`,
+            )
+            .join('')}
+        </div>
+        <button class="collapse-toggle-btn" data-action="toggle-all-plant-groups">
+          ${this.openPlantGroups.size > 0 ? '全部折叠' : '全部展开'}
+        </button>
       </div>
-      <div class="catalog-grid">
-        ${filtered
-          .map((plant) => {
-            const owned = this.store.state.ownedPlantIds.includes(plant.id);
-            const canAfford = this.store.state.dew >= plant.price;
-            const thumb = getPlantThumbnail(plant.id);
+      <div class="accordion-stack">
+        ${visibleGroups
+          .map((group) => {
+            const items = PLANTS.filter((p) => p.category === group.cat);
+            if (items.length === 0) return '';
+            const ownedCount = items.filter((p) =>
+              this.store.state.ownedPlantIds.includes(p.id),
+            ).length;
+            const expanded =
+              this.plantFilter !== '全部' || this.openPlantGroups.has(group.cat);
+
             return `
-              <div class="item-card">
-                <div class="thumb-stage">
-                  <img class="thumb-img" src="${thumb}" alt="${plant.name}" />
-                </div>
-                <div class="item-head">
-                  <span class="item-name">${plant.name}</span>
-                  <span class="item-tag">${plant.category}${plant.trailing ? ' · 垂蔓' : ''}</span>
-                </div>
-                <p class="item-desc">${plant.description}</p>
-                <div class="item-meta">盛放产露 ${plant.dewRate}/分 · 成长约 ${Math.round(plant.growthSeconds / 60)} 分钟</div>
+              <section class="cat-accordion ${expanded ? 'open' : ''}">
+                <button class="cat-accordion-header" data-action="toggle-plant-group" data-cat="${group.cat}">
+                  <span class="cat-accordion-title">${group.label}</span>
+                  <span class="cat-accordion-right">
+                    <span class="cat-count-pill">已藏 ${ownedCount}/${items.length}</span>
+                    <span class="cat-chevron">${expanded ? '▾' : '▸'}</span>
+                  </span>
+                </button>
                 ${
-                  owned
-                    ? `<button class="action-btn owned" disabled>已收藏 · 可自由种植</button>`
-                    : `<button class="action-btn" data-action="buy-plant" data-id="${plant.id}" ${canAfford ? '' : 'disabled'}>领养 · ${plant.price} 露珠</button>`
+                  expanded
+                    ? `
+                  <div class="cat-accordion-body">
+                    <div class="catalog-grid">
+                      ${items
+                        .map((plant) => {
+                          const owned = this.store.state.ownedPlantIds.includes(plant.id);
+                          const canAfford = this.store.state.dew >= plant.price;
+                          const thumb = getPlantThumbnail(plant.id);
+                          return `
+                            <div class="item-card">
+                              <div class="thumb-stage">
+                                <img class="thumb-img" src="${thumb}" alt="${plant.name}" />
+                              </div>
+                              <div class="item-head">
+                                <span class="item-name">${plant.name}</span>
+                                <span class="item-tag">${plant.trailing ? '垂蔓' : plant.category}</span>
+                              </div>
+                              <p class="item-desc">${plant.description}</p>
+                              <div class="item-meta">盛放产露 ${plant.dewRate}/分 · 成长约 ${Math.round(plant.growthSeconds / 60)} 分钟</div>
+                              ${
+                                owned
+                                  ? `<button class="action-btn owned" disabled>已收藏 · 可自由种植</button>`
+                                  : `<button class="action-btn" data-action="buy-plant" data-id="${plant.id}" ${canAfford ? '' : 'disabled'}>领养 · ${plant.price} 露珠</button>`
+                              }
+                            </div>
+                          `;
+                        })
+                        .join('')}
+                    </div>
+                  </div>
+                `
+                    : ''
                 }
-              </div>
+              </section>
             `;
           })
           .join('')}
@@ -189,30 +260,84 @@ export class MarketDrawer {
   }
 
   private renderPotsTab(): string {
+    const categories: Array<'全部' | PotCategory> = ['全部', '雅致瓷盆', '陶木器皿', '悬吊花篮'];
+    const visibleGroups =
+      this.potFilter === '全部'
+        ? POT_GROUPS
+        : POT_GROUPS.filter((g) => g.cat === this.potFilter);
+
     return `
-      <div class="catalog-grid">
-        ${POTS.map((pot) => {
-          const owned = this.store.state.ownedPotIds.includes(pot.id);
-          const canAfford = this.store.state.dew >= pot.price;
-          const thumb = getPotThumbnail(pot.id);
-          return `
-            <div class="item-card">
-              <div class="thumb-stage">
-                <img class="thumb-img" src="${thumb}" alt="${pot.name}" />
-              </div>
-              <div class="item-head">
-                <span class="item-name">${pot.name}</span>
-                ${pot.hangingFriendly ? '<span class="item-tag">宜悬吊</span>' : ''}
-              </div>
-              <p class="item-desc">${pot.subtitle}</p>
-              ${
-                owned
-                  ? `<button class="action-btn owned" disabled>已收藏 · 可自由换盆</button>`
-                  : `<button class="action-btn" data-action="buy-pot" data-id="${pot.id}" ${canAfford ? '' : 'disabled'}>购入 · ${pot.price} 露珠</button>`
-              }
-            </div>
-          `;
-        }).join('')}
+      <div class="filter-bar">
+        <div class="filter-row">
+          ${categories
+            .map(
+              (cat) =>
+                `<button class="chip-btn ${this.potFilter === cat ? 'active' : ''}" data-action="filter-pot" data-cat="${cat}">${cat}</button>`,
+            )
+            .join('')}
+        </div>
+        <button class="collapse-toggle-btn" data-action="toggle-all-pot-groups">
+          ${this.openPotGroups.size > 0 ? '全部折叠' : '全部展开'}
+        </button>
+      </div>
+      <div class="accordion-stack">
+        ${visibleGroups
+          .map((group) => {
+            const items = POTS.filter((p) => p.category === group.cat);
+            if (items.length === 0) return '';
+            const ownedCount = items.filter((p) =>
+              this.store.state.ownedPotIds.includes(p.id),
+            ).length;
+            const expanded =
+              this.potFilter !== '全部' || this.openPotGroups.has(group.cat);
+
+            return `
+              <section class="cat-accordion ${expanded ? 'open' : ''}">
+                <button class="cat-accordion-header" data-action="toggle-pot-group" data-cat="${group.cat}">
+                  <span class="cat-accordion-title">${group.label}</span>
+                  <span class="cat-accordion-right">
+                    <span class="cat-count-pill">已藏 ${ownedCount}/${items.length}</span>
+                    <span class="cat-chevron">${expanded ? '▾' : '▸'}</span>
+                  </span>
+                </button>
+                ${
+                  expanded
+                    ? `
+                  <div class="cat-accordion-body">
+                    <div class="catalog-grid">
+                      ${items
+                        .map((pot) => {
+                          const owned = this.store.state.ownedPotIds.includes(pot.id);
+                          const canAfford = this.store.state.dew >= pot.price;
+                          const thumb = getPotThumbnail(pot.id);
+                          return `
+                            <div class="item-card">
+                              <div class="thumb-stage">
+                                <img class="thumb-img" src="${thumb}" alt="${pot.name}" />
+                              </div>
+                              <div class="item-head">
+                                <span class="item-name">${pot.name}</span>
+                                ${pot.hangingFriendly ? '<span class="item-tag">宜悬吊</span>' : ''}
+                              </div>
+                              <p class="item-desc">${pot.subtitle}</p>
+                              ${
+                                owned
+                                  ? `<button class="action-btn owned" disabled>已收藏 · 可自由换盆</button>`
+                                  : `<button class="action-btn" data-action="buy-pot" data-id="${pot.id}" ${canAfford ? '' : 'disabled'}>购入 · ${pot.price} 露珠</button>`
+                              }
+                            </div>
+                          `;
+                        })
+                        .join('')}
+                    </div>
+                  </div>
+                `
+                    : ''
+                }
+              </section>
+            `;
+          })
+          .join('')}
       </div>
     `;
   }
@@ -262,6 +387,28 @@ export class MarketDrawer {
       : undefined;
     const stageIdx = placement ? getGrowthStage(placement.growthProgress) : 0;
 
+    const draftPlant = PLANT_MAP[this.draftPlantId] ?? PLANTS[0];
+    const draftPot = POT_MAP[this.draftPotId] ?? POTS[0];
+
+    const ownedPlants = this.store.state.ownedPlantIds
+      .map((id) => PLANT_MAP[id])
+      .filter((p): p is NonNullable<typeof p> => Boolean(p));
+    const filteredPlants =
+      this.pickerPlantCat === '全部'
+        ? ownedPlants
+        : ownedPlants.filter((p) => p.category === this.pickerPlantCat);
+
+    const ownedPots = this.store.state.ownedPotIds
+      .map((id) => POT_MAP[id])
+      .filter((p): p is NonNullable<typeof p> => Boolean(p));
+    const filteredPots =
+      this.pickerPotCat === '全部'
+        ? ownedPots
+        : ownedPots.filter((p) => p.category === this.pickerPotCat);
+
+    const plantOpen = this.activePicker === 'plant';
+    const potOpen = this.activePicker === 'pot';
+
     return `
       <div class="section-label">选择窗台位置（点击主画面花盆也可直达）</div>
       <div class="slot-selector-grid">
@@ -297,45 +444,173 @@ export class MarketDrawer {
           </div>
         </div>
       `
-          : `<div class="repot-status-card"><div class="slot-row-sub">此位置暂未摆放植物，在下方自由挑选花草与花盆组合吧。</div></div>`
+          : `<div class="repot-status-card"><div class="slot-row-sub">此位置暂未摆放植物，在下方下拉挑选花草与花盆自由组合吧。</div></div>`
       }
 
-      <div class="section-label">1. 选择花草（已收藏 ${this.store.state.ownedPlantIds.length}/${PLANTS.length}）</div>
-      <div class="mini-pick-grid">
-        ${this.store.state.ownedPlantIds
-          .map((pid) => {
-            const p = PLANT_MAP[pid];
-            if (!p) return '';
-            return `
-              <button class="mini-pick ${this.draftPlantId === pid ? 'selected' : ''}" data-action="pick-plant" data-id="${pid}">
-                <img src="${getPlantFoliageThumbnail(pid)}" alt="${p.name}" />
-                <span>${p.name}</span>
-              </button>
-            `;
-          })
-          .join('')}
+      <div class="pair-preview-card">
+        <div class="pair-preview-stage">
+          <canvas class="pair-preview-canvas" width="220" height="220" aria-label="实时搭配预览"></canvas>
+        </div>
+        <div class="pair-preview-info">
+          <div class="pair-preview-badge">实时搭配预览</div>
+          <div class="pair-preview-title">${draftPlant.name} × ${draftPot.name}</div>
+          <div class="pair-preview-sub">仅更换花盆会保留原植物的成长进度，随时随心混搭。</div>
+        </div>
       </div>
 
-      <div class="section-label">2. 选择花盆（已收藏 ${this.store.state.ownedPotIds.length}/${POTS.length} · 仅换盆保留成长进度）</div>
-      <div class="mini-pick-grid">
-        ${this.store.state.ownedPotIds
-          .map((potId) => {
-            const pot = POT_MAP[potId];
-            if (!pot) return '';
-            return `
-              <button class="mini-pick ${this.draftPotId === potId ? 'selected' : ''}" data-action="pick-pot" data-id="${potId}">
-                <img src="${getPotThumbnail(potId)}" alt="${pot.name}" />
-                <span>${pot.name}</span>
-              </button>
-            `;
-          })
-          .join('')}
+      <div class="picker-dropdown ${plantOpen ? 'open' : ''}">
+        <button class="picker-trigger" data-action="toggle-picker" data-picker="plant">
+          <div class="picker-trigger-left">
+            <img class="picker-thumb" src="${getPlantThumbnail(draftPlant.id)}" alt="${draftPlant.name}" />
+            <div>
+              <div class="picker-label">花草 · 已收藏 ${ownedPlants.length}/${PLANTS.length}</div>
+              <div class="picker-value">${draftPlant.name} <span class="item-tag">${draftPlant.trailing ? '垂蔓' : draftPlant.category}</span></div>
+            </div>
+          </div>
+          <span class="picker-arrow">${plantOpen ? '收起 ▴' : '展开更换 ▾'}</span>
+        </button>
+        ${
+          plantOpen
+            ? `
+          <div class="picker-panel">
+            <div class="filter-row">
+              ${(['全部', '花卉', '观叶', '多肉', '木本'] as const)
+                .map(
+                  (c) =>
+                    `<button class="chip-btn ${this.pickerPlantCat === c ? 'active' : ''}" data-action="picker-plant-cat" data-cat="${c}">${c}</button>`,
+                )
+                .join('')}
+            </div>
+            <div class="mini-pick-grid scrollable-pick-grid">
+              ${
+                filteredPlants.length > 0
+                  ? filteredPlants
+                      .map(
+                        (p) => `
+                    <button class="mini-pick ${this.draftPlantId === p.id ? 'selected' : ''}" data-action="pick-plant" data-id="${p.id}">
+                      <img src="${getPlantThumbnail(p.id)}" alt="${p.name}" />
+                      <span>${p.name}</span>
+                    </button>
+                  `,
+                      )
+                      .join('')
+                  : '<div class="empty-picker-note">该分类暂未收藏花草，可先去花草坊领养哦</div>'
+              }
+            </div>
+          </div>
+        `
+            : ''
+        }
+      </div>
+
+      <div class="picker-dropdown ${potOpen ? 'open' : ''}">
+        <button class="picker-trigger" data-action="toggle-picker" data-picker="pot">
+          <div class="picker-trigger-left">
+            <img class="picker-thumb" src="${getPotThumbnail(draftPot.id)}" alt="${draftPot.name}" />
+            <div>
+              <div class="picker-label">花盆 · 已收藏 ${ownedPots.length}/${POTS.length}</div>
+              <div class="picker-value">${draftPot.name} <span class="item-tag">${draftPot.category}</span></div>
+            </div>
+          </div>
+          <span class="picker-arrow">${potOpen ? '收起 ▴' : '展开更换 ▾'}</span>
+        </button>
+        ${
+          potOpen
+            ? `
+          <div class="picker-panel">
+            <div class="filter-row">
+              ${(['全部', '雅致瓷盆', '陶木器皿', '悬吊花篮'] as const)
+                .map(
+                  (c) =>
+                    `<button class="chip-btn ${this.pickerPotCat === c ? 'active' : ''}" data-action="picker-pot-cat" data-cat="${c}">${c}</button>`,
+                )
+                .join('')}
+            </div>
+            <div class="mini-pick-grid scrollable-pick-grid">
+              ${
+                filteredPots.length > 0
+                  ? filteredPots
+                      .map(
+                        (pot) => `
+                    <button class="mini-pick ${this.draftPotId === pot.id ? 'selected' : ''}" data-action="pick-pot" data-id="${pot.id}">
+                      <img src="${getPotThumbnail(pot.id)}" alt="${pot.name}" />
+                      <span>${pot.name}</span>
+                    </button>
+                  `,
+                      )
+                      .join('')
+                  : '<div class="empty-picker-note">该分类暂未收藏花盆，可先去花盆阁购入哦</div>'
+              }
+            </div>
+          </div>
+        `
+            : ''
+        }
       </div>
 
       <div class="repot-actions">
         <button class="action-btn" data-action="apply-pair">摆上「${currentSlot?.name ?? ''}」</button>
       </div>
     `;
+  }
+
+  /** Renders live layered compositing (Pot + Plant + Front-Lip / Trailing Occlusion) in Arrange studio */
+  private paintLivePairPreview(): void {
+    const canvas = this.root.querySelector<HTMLCanvasElement>('.pair-preview-canvas');
+    if (!canvas) return;
+    const pot = POT_MAP[this.draftPotId] ?? POTS[0];
+    const plant = PLANT_MAP[this.draftPlantId] ?? PLANTS[0];
+    if (!pot || !plant) return;
+
+    const potImg = getPotImage(pot.imagePath);
+    const plantImg = getPlantImage(plant.plantImagePath);
+    const repaint = () => {
+      if (!canvas.isConnected) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cssSize = 112;
+      canvas.width = cssSize * dpr;
+      canvas.height = cssSize * dpr;
+      canvas.style.width = `${cssSize}px`;
+      canvas.style.height = `${cssSize}px`;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, cssSize, cssSize);
+
+      const previewScale = plant.trailing ? 0.44 : 0.4;
+      const cx = cssSize * 0.5;
+      const baseY = plant.trailing ? cssSize * 0.84 : cssSize * 0.91;
+
+      const metrics = drawPot(ctx, pot, cx, baseY, {
+        scale: previewScale,
+        moisture: 0.85,
+        drawShadow: true,
+      });
+
+      drawPlant(ctx, plant, cx, baseY + metrics.soilY, {
+        scale: previewScale,
+        growthProgress: 1.0,
+        time: 0,
+        phase: 0,
+        windStrength: 0,
+        potRimHalfW: metrics.rimHalfW,
+      });
+
+      if (!plant.trailing) {
+        drawPotFrontLip(ctx, pot, cx, baseY, previewScale);
+      }
+      ctx.restore();
+    };
+
+    if (!(potImg.complete && potImg.naturalWidth > 0)) {
+      potImg.addEventListener('load', repaint, { once: true });
+    }
+    if (!(plantImg.complete && plantImg.naturalWidth > 0)) {
+      plantImg.addEventListener('load', repaint, { once: true });
+    }
+    repaint();
   }
 
   private handleClick(e: MouseEvent): void {
@@ -351,6 +626,7 @@ export class MarketDrawer {
         const tab = target.dataset.tab as DrawerTab | undefined;
         if (tab) {
           this.activeTab = tab;
+          this.activePicker = 'none';
           if (tab === 'arrange') this.selectSlot(this.selectedSlotId);
           this.render();
         }
@@ -358,6 +634,81 @@ export class MarketDrawer {
       }
       case 'filter-plant': {
         this.plantFilter = (target.dataset.cat as '全部' | PlantCategory) ?? '全部';
+        this.render();
+        break;
+      }
+      case 'filter-pot': {
+        this.potFilter = (target.dataset.cat as '全部' | PotCategory) ?? '全部';
+        this.render();
+        break;
+      }
+      case 'toggle-plant-group': {
+        const cat = target.dataset.cat as PlantCategory | undefined;
+        if (cat) {
+          if (this.plantFilter !== '全部') {
+            this.plantFilter = '全部';
+            this.openPlantGroups.clear();
+            this.openPlantGroups.add(cat);
+          } else if (this.openPlantGroups.has(cat)) {
+            this.openPlantGroups.delete(cat);
+          } else {
+            this.openPlantGroups.add(cat);
+          }
+          this.render();
+        }
+        break;
+      }
+      case 'toggle-all-plant-groups': {
+        this.plantFilter = '全部';
+        if (this.openPlantGroups.size > 0) {
+          this.openPlantGroups.clear();
+        } else {
+          for (const g of PLANT_GROUPS) this.openPlantGroups.add(g.cat);
+        }
+        this.render();
+        break;
+      }
+      case 'toggle-pot-group': {
+        const cat = target.dataset.cat as PotCategory | undefined;
+        if (cat) {
+          if (this.potFilter !== '全部') {
+            this.potFilter = '全部';
+            this.openPotGroups.clear();
+            this.openPotGroups.add(cat);
+          } else if (this.openPotGroups.has(cat)) {
+            this.openPotGroups.delete(cat);
+          } else {
+            this.openPotGroups.add(cat);
+          }
+          this.render();
+        }
+        break;
+      }
+      case 'toggle-all-pot-groups': {
+        this.potFilter = '全部';
+        if (this.openPotGroups.size > 0) {
+          this.openPotGroups.clear();
+        } else {
+          for (const g of POT_GROUPS) this.openPotGroups.add(g.cat);
+        }
+        this.render();
+        break;
+      }
+      case 'toggle-picker': {
+        const p = target.dataset.picker as 'plant' | 'pot' | undefined;
+        if (p) {
+          this.activePicker = this.activePicker === p ? 'none' : p;
+          this.render();
+        }
+        break;
+      }
+      case 'picker-plant-cat': {
+        this.pickerPlantCat = (target.dataset.cat as '全部' | PlantCategory) ?? '全部';
+        this.render();
+        break;
+      }
+      case 'picker-pot-cat': {
+        this.pickerPotCat = (target.dataset.cat as '全部' | PotCategory) ?? '全部';
         this.render();
         break;
       }
@@ -393,6 +744,7 @@ export class MarketDrawer {
         if (slotId) {
           this.selectSlot(slotId);
           this.activeTab = 'arrange';
+          this.activePicker = 'none';
           this.render();
         }
         break;
@@ -409,6 +761,7 @@ export class MarketDrawer {
         const id = target.dataset.id;
         if (id) {
           this.draftPlantId = id;
+          this.activePicker = 'none';
           this.render();
         }
         break;
@@ -417,6 +770,7 @@ export class MarketDrawer {
         const id = target.dataset.id;
         if (id) {
           this.draftPotId = id;
+          this.activePicker = 'none';
           this.render();
         }
         break;

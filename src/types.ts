@@ -3,20 +3,26 @@ export type TimeMode = 'auto' | TimePeriod;
 export type WeatherMode = 'sunny' | 'rain' | 'breeze';
 export type SlotKind = 'sill' | 'hanging';
 export type PlantCategory = '观叶' | '花卉' | '多肉' | '木本';
+export type PotCategory = '雅致瓷盆' | '陶木器皿' | '悬吊花篮';
 
 export interface PotDef {
   id: string;
   name: string;
   subtitle: string;
+  category: PotCategory;
   price: number;
   imagePath: string;
-  /** Natural pixel dimensions of the extracted transparent pot PNG */
+  /** Natural pixel dimensions of the extracted transparent empty-pot PNG */
   naturalWidth: number;
   naturalHeight: number;
   /** Pixel distance from bottom of pot PNG up to the center of the soil opening */
   soilOffsetFromBottom: number;
+  /** Pixel distance from bottom of pot PNG up to the front rim edge (for front-lip occlusion) */
+  frontRimOffsetFromBottom: number;
   /** Visual draw height in scene units at scale = 1.0 */
   displayHeight: number;
+  /** True for sculpted cat-ear front rim profile */
+  hasCatEars?: boolean;
   hangingFriendly?: boolean;
 }
 
@@ -30,19 +36,17 @@ export interface PlantDef {
   growthSeconds: number; // total seconds from stage 0 to full bloom (stage 3)
   description: string;
   trailing?: boolean;
-  /** Real transparent foliage-only PNG path */
+  /** Real transparent standalone foliage PNG path (100% decoupled from pots) */
   plantImagePath: string;
-  /** Real transparent signature potted combo PNG path (for market print cards & seamless full-bloom pairs) */
-  comboImagePath: string;
-  /** Signature matching pot ID from the hand-painted sheet */
-  signaturePotId: string;
-  /** Natural pixel dimensions of the extracted foliage PNG */
+  /** Natural pixel dimensions of the extracted standalone plant PNG */
   naturalWidth: number;
   naturalHeight: number;
-  /** Visual draw height in scene units at scale = 1.0 (full bloom) */
+  /** Visual draw height in scene units at scale = 1.0 (full bloom reference) */
   displayHeight: number;
-  /** Vertical anchor offset ratio (0 = bottom of plant PNG sits at soil center, >0 shifts down slightly for trailing vines) */
+  /** Upright plants: downward insertion into soil as ratio of draw height */
   anchorSinkRatio?: number;
+  /** Trailing plants: distance from top of PNG to the crown base anchored at pot soil center */
+  anchorFromTopRatio?: number;
 }
 
 export interface SlotDef {
