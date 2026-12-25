@@ -23,9 +23,13 @@ export function isImageReady(img: HTMLImageElement | undefined): img is HTMLImag
   return Boolean(img && img.complete && img.naturalWidth > 0);
 }
 
-/** Eagerly preloads bg-sill + 8 standalone empty pots + 8 standalone plants */
+/** Eagerly preloads bg-sill + cat foreground + watercolor props + 8 empty pots + 8 plants */
 export function preloadGardenAssets(): void {
   loadImage('assets/bg-sill.jpg');
+  loadImage('assets/cat-foreground.png');
+  loadImage('assets/props/wood-stool.png');
+  loadImage('assets/props/macrame-cradle.png');
+  loadImage('assets/props/macrame-front.png');
   for (const pot of POTS) {
     loadImage(pot.imagePath);
   }
@@ -36,6 +40,22 @@ export function preloadGardenAssets(): void {
 
 export function getBgSillImage(): HTMLImageElement {
   return loadImage('assets/bg-sill.jpg');
+}
+
+export function getCatForegroundImage(): HTMLImageElement {
+  return loadImage('assets/cat-foreground.png');
+}
+
+export function getWoodStoolImage(): HTMLImageElement {
+  return loadImage('assets/props/wood-stool.png');
+}
+
+export function getMacrameCradleImage(): HTMLImageElement {
+  return loadImage('assets/props/macrame-cradle.png');
+}
+
+export function getMacrameFrontImage(): HTMLImageElement {
+  return loadImage('assets/props/macrame-front.png');
 }
 
 export function getPotImage(relativePath: string): HTMLImageElement {
