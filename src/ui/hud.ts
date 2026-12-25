@@ -125,7 +125,11 @@ export class HudController {
           <button class="dock-btn" data-action="open-drawer" data-tab="arrange" data-tip="即时换盆与调整摆放位置">换盆</button>
         </nav>
 
-        <div class="author-credit" aria-label="作者">by Romantic-White</div>
+        <div class="author-credit" aria-label="作者" style="position:fixed;right:18px;bottom:13px;pointer-events:none;">
+          <span class="author-leaf" aria-hidden="true">✿</span>
+          <span class="author-by">Illustrated &amp; Crafted by</span>
+          <span class="author-name">Romantic-White</span>
+        </div>
       </div>
 
       <button class="zen-restore-btn" data-action="zen" data-tip="退出纯粹赏景模式">退出赏景</button>

@@ -1177,22 +1177,49 @@ body.theme-night .journal-card.ready {
   }
 }
 
-/* Subtle Author Signature (auto-hidden in Zen mode with .hud-layer) */
+/* Storybook Illustrator Signature (bottom-right on oak sill, auto-hidden in Zen mode) */
 .author-credit {
   position: fixed;
-  right: 16px;
-  bottom: 10px;
+  right: 18px;
+  bottom: 13px;
   z-index: 14;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.07em;
-  color: rgba(74, 55, 40, 0.56);
-  text-shadow: 0 1px 2px rgba(255, 248, 236, 0.72);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(78, 55, 36, 0.34);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(255, 245, 224, 0.28);
+  font-family: Georgia, "Times New Roman", "Noto Serif SC", "Songti SC", serif;
+  font-style: italic;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 248, 232, 0.92);
+  text-shadow: 0 1px 3px rgba(48, 30, 16, 0.65);
   pointer-events: none;
   user-select: none;
 }
 
+.author-credit .author-leaf {
+  font-style: normal;
+  font-size: 10px;
+  color: #f6dc9c;
+}
+
+.author-credit .author-by {
+  opacity: 0.8;
+  font-size: 10.5px;
+}
+
+.author-credit .author-name {
+  font-weight: 700;
+  color: #fff6df;
+  letter-spacing: 0.06em;
+}
+
 body.theme-night .author-credit {
-  color: rgba(235, 224, 204, 0.52);
-  text-shadow: 0 1px 3px rgba(15, 22, 36, 0.75);
+  background: rgba(24, 28, 44, 0.48);
+  border-color: rgba(235, 224, 204, 0.24);
+  color: rgba(246, 236, 214, 0.9);
 }
