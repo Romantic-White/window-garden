@@ -668,8 +668,8 @@ export class SceneRenderer {
             if (pot && plant) {
               // Seamless unified hand-painted combo when pothos hangs in its signature rattan basket!
               if (plant.id === 'pothos' && pot.id === 'rattan_hanging') {
-                const comboH = 248 * baseScale;
-                const dropTop = Math.max(8 * unitScale, cordPx - comboH * 0.82);
+                const comboH = 268 * baseScale;
+                const dropTop = Math.max(8 * unitScale, cordPx - comboH * 0.78);
 
                 // Short braided linen cord connecting frame ring to basket rope loop
                 if (dropTop > 6) {
@@ -702,8 +702,8 @@ export class SceneRenderer {
                   target: { type: 'slot', slotId: slot.id, x: worldX, y: worldY },
                   x: worldX,
                   y: worldY,
-                  rx: 56 * baseScale,
-                  ry: 78 * baseScale,
+                  rx: 60 * baseScale,
+                  ry: 84 * baseScale,
                 });
                 if (placement.careEvent) {
                   this.hitRegions.push({
@@ -720,49 +720,68 @@ export class SceneRenderer {
                   });
                 }
               } else {
-                // Any other pot + plant combination suspended gracefully on hand-inked macrame cords!
-                const metrics = getPotMetrics(pot, baseScale * 0.88);
+                // Full-scale hanging planter suspended in a cozy hand-inked outer macrame sling
+                // (cords curve cleanly OUTSIDE the foliage & pot rim — NEVER piercing leaves or cat ears!)
+                const metrics = getPotMetrics(pot, baseScale);
                 const potBottomY = cordPx;
                 const rimY = potBottomY + metrics.soilY;
+                const outerX = metrics.width * 0.54;
+                const slingJoinY = Math.max(18 * unitScale, rimY - 120 * baseScale);
 
-                const traceCords = () => {
-                  ctx.beginPath();
-                  ctx.moveTo(0, 5);
-                  ctx.lineTo(-metrics.rimHalfW * 0.9, rimY + 6 * baseScale);
-                  ctx.moveTo(0, 5);
-                  ctx.lineTo(metrics.rimHalfW * 0.9, rimY + 6 * baseScale);
-                  ctx.moveTo(0, 5);
-                  ctx.lineTo(0, rimY);
-                };
-                if (pot.id !== 'rattan_hanging') {
-                  setInkStroke(ctx, 3.4 * unitScale, INK_DARK);
-                  traceCords();
+                const drawBraidedStroke = (trace: () => void, thick = 3.5) => {
+                  setInkStroke(ctx, thick * unitScale, INK_DARK);
+                  trace();
                   ctx.stroke();
-                  setInkStroke(ctx, 1.7 * unitScale, '#f5ebd6');
-                  traceCords();
+                  setInkStroke(ctx, thick * 0.52 * unitScale, '#f2e4c8');
+                  trace();
+                  ctx.stroke();
+                };
+
+                if (pot.id !== 'rattan_hanging') {
+                  // 1. Top single braided suspension rope from hook ring down to wooden macrame bead
+                  drawBraidedStroke(() => {
+                    ctx.beginPath();
+                    ctx.moveTo(0, 4);
+                    ctx.lineTo(0, slingJoinY);
+                  }, 4.0);
+
+                  // 2. Back outer sling cords arching wide around foliage canopy to outer rim knots
+                  drawBraidedStroke(() => {
+                    ctx.beginPath();
+                    ctx.moveTo(0, slingJoinY);
+                    ctx.quadraticCurveTo(-outerX * 1.18, (slingJoinY + rimY) * 0.48, -outerX, potBottomY - metrics.height * 0.62);
+                    ctx.moveTo(0, slingJoinY);
+                    ctx.quadraticCurveTo(outerX * 1.18, (slingJoinY + rimY) * 0.48, outerX, potBottomY - metrics.height * 0.62);
+                  }, 3.4);
+
+                  // Decorative wooden macrame knot bead at apex
+                  ctx.fillStyle = '#d4a36e';
+                  ctx.beginPath();
+                  ctx.arc(0, slingJoinY, 5.2 * unitScale, 0, Math.PI * 2);
+                  ctx.fill();
+                  setInkStroke(ctx, 1.5 * unitScale, INK_DARK);
                   ctx.stroke();
                 } else {
                   const ropeTopY = potBottomY - metrics.height;
                   if (ropeTopY > 6) {
-                    setInkStroke(ctx, 3.4 * unitScale, INK_DARK);
-                    ctx.beginPath();
-                    ctx.moveTo(0, 4);
-                    ctx.lineTo(0, ropeTopY + 8);
-                    ctx.stroke();
-                    setInkStroke(ctx, 1.7 * unitScale, '#f5ebd6');
-                    ctx.stroke();
+                    drawBraidedStroke(() => {
+                      ctx.beginPath();
+                      ctx.moveTo(0, 4);
+                      ctx.lineTo(0, ropeTopY + 8);
+                    }, 3.6);
                   }
                 }
 
+                // 3. Real hand-painted pot + lush plant foliage centered cleanly inside the wide sling
                 drawPot(ctx, pot, 0, potBottomY, {
-                  scale: baseScale * 0.88,
+                  scale: baseScale,
                   moisture: placement.moisture,
                   nightMix: grade.nightMix,
                   drawShadow: false,
                   hovered: isHovered,
                 });
                 drawPlant(ctx, plant, 0, rimY, {
-                  scale: baseScale * 0.88,
+                  scale: baseScale,
                   growthProgress: placement.growthProgress,
                   time: this.time,
                   phase: idx * 1.9,
@@ -774,14 +793,49 @@ export class SceneRenderer {
                   bounce: placement.bounceAnim,
                 });
 
-                const worldX = anchor.x - Math.sin(swing) * (potBottomY - 40 * baseScale);
-                const worldY = anchor.y + Math.cos(swing) * (potBottomY - 40 * baseScale);
+                // 4. Front macrame cradle wrapping under the pot belly + cozy little bottom tassel!
+                if (pot.id !== 'rattan_hanging') {
+                  const midY = potBottomY - metrics.height * 0.62;
+                  const cradleY = potBottomY - metrics.height * 0.2;
+                  const knotY = potBottomY + 8 * baseScale;
+                  drawBraidedStroke(() => {
+                    ctx.beginPath();
+                    // Left & right side hugs curving smoothly down under pot base
+                    ctx.moveTo(-outerX, midY);
+                    ctx.quadraticCurveTo(-outerX * 0.96, cradleY, -outerX * 0.44, potBottomY - 2 * baseScale);
+                    ctx.lineTo(0, knotY);
+                    ctx.moveTo(outerX, midY);
+                    ctx.quadraticCurveTo(outerX * 0.96, cradleY, outerX * 0.44, potBottomY - 2 * baseScale);
+                    ctx.lineTo(0, knotY);
+                    // Gentle horizontal macrame weave sling band across lower belly
+                    ctx.moveTo(-outerX * 0.84, cradleY + 4 * baseScale);
+                    ctx.quadraticCurveTo(0, cradleY + 14 * baseScale, outerX * 0.84, cradleY + 4 * baseScale);
+                  }, 3.0);
+
+                  // Tiny woven tassel hanging underneath the bottom macrame knot
+                  for (const tx of [-3.5, 0, 3.5]) {
+                    drawBraidedStroke(() => {
+                      ctx.beginPath();
+                      ctx.moveTo(0, knotY);
+                      ctx.lineTo(tx * baseScale, knotY + 14 * baseScale);
+                    }, 2.3);
+                  }
+                  ctx.fillStyle = '#d4a36e';
+                  ctx.beginPath();
+                  ctx.arc(0, knotY, 4.2 * baseScale, 0, Math.PI * 2);
+                  ctx.fill();
+                  setInkStroke(ctx, 1.4 * unitScale, INK_DARK);
+                  ctx.stroke();
+                }
+
+                const worldX = anchor.x - Math.sin(swing) * (potBottomY - 46 * baseScale);
+                const worldY = anchor.y + Math.cos(swing) * (potBottomY - 46 * baseScale);
                 this.hitRegions.push({
                   target: { type: 'slot', slotId: slot.id, x: worldX, y: worldY },
                   x: worldX,
                   y: worldY,
-                  rx: 52 * baseScale,
-                  ry: 74 * baseScale,
+                  rx: 58 * baseScale,
+                  ry: 82 * baseScale,
                 });
                 if (placement.careEvent) {
                   this.hitRegions.push({
@@ -1054,12 +1108,12 @@ export class SceneRenderer {
       let bx: number;
       let by: number;
       if (slot.kind === 'hanging') {
-        const cordPx = (slot.cordLength ?? 0.35) * bg.h;
-        bx = anchor.x + 36 * baseScale + Math.sin(this.time * 1.1 + idx) * 3.0 * unitScale;
+        const cordPx = (slot.cordLength ?? 0.38) * bg.h;
+        bx = anchor.x + 62 * baseScale + Math.sin(this.time * 1.1 + idx) * 3.0 * unitScale;
         by = anchor.y + cordPx * 0.62 + bob;
       } else {
-        bx = anchor.x + 28 * baseScale + Math.sin(this.time * 1.1 + idx) * 3.0 * unitScale;
-        by = anchor.y - 210 * baseScale + bob;
+        bx = anchor.x + 34 * baseScale + Math.sin(this.time * 1.1 + idx) * 3.0 * unitScale;
+        by = anchor.y - 236 * baseScale + bob;
       }
 
       const r = 15.5 * unitScale;

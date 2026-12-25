@@ -23,7 +23,12 @@ export interface PlantRenderOptions {
   bounce?: number;
 }
 
-const STAGE_SCALES = [0.46, 0.68, 0.86, 1.0] as const;
+/**
+ * Generous botanical growth stages so even newly planted sprouts (Stage 0) look cute & balanced
+ * inside any pot (~65% rim width), progressing up to a lush full-bloom crown at Stage 3!
+ */
+const STAGE_SCALES = [0.68, 0.82, 0.94, 1.08] as const;
+const TRIM_PAD = 4;
 
 /**
  * Draws the real hand-painted transparent watercolor plant foliage PNG emerging from (x, y)
@@ -46,10 +51,12 @@ export function drawPlant(
     Math.sin(opts.time * 2.5 + opts.phase * 1.6) * 0.012 * opts.windStrength;
   const bounceScale = opts.bounce ? 1 + Math.sin(opts.bounce * Math.PI) * 0.065 : 1;
 
-  const drawH = plant.displayHeight * s;
-  const aspect = plant.naturalWidth / Math.max(1, plant.naturalHeight);
-  const drawW = drawH * aspect;
-  const sinkY = (plant.anchorSinkRatio ?? 0.04) * drawH;
+  const contentH = Math.max(1, plant.naturalHeight - TRIM_PAD * 2);
+  const pxScale = (plant.displayHeight * s) / contentH;
+  const drawW = plant.naturalWidth * pxScale;
+  const drawH = plant.naturalHeight * pxScale;
+  const bottomPadPx = TRIM_PAD * pxScale;
+  const sinkY = (plant.anchorSinkRatio ?? 0.05) * (plant.displayHeight * s) + bottomPadPx;
 
   ctx.save();
   ctx.translate(x, y);
@@ -64,7 +71,7 @@ export function drawPlant(
 
   // Optional gentle care visitor (hand-inked ladybug or dust puff)
   if (opts.careEvent && stage >= 1) {
-    drawCareEvent(ctx, opts.careEvent, opts.scale, opts.time, opts.phase, -drawH * 0.45);
+    drawCareEvent(ctx, opts.careEvent, opts.scale, opts.time, opts.phase, -drawH * 0.44);
   }
 
   // Optional sparkling watering droplets
@@ -99,7 +106,7 @@ export function drawHangingComboSprite(
   const bounceScale = opts.bounce ? 1 + Math.sin(opts.bounce * Math.PI) * 0.05 : 1;
   // Natural combo aspect from 246x339
   const aspect = isImageReady(img) ? img.naturalWidth / img.naturalHeight : 246 / 339;
-  const drawH = displayHeight * (0.86 + stage * 0.048);
+  const drawH = displayHeight * (0.9 + stage * 0.045);
   const drawW = drawH * aspect;
 
   ctx.save();

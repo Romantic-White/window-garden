@@ -1,5 +1,9 @@
 import type { PlantDef } from '../types';
 
+/**
+ * All 8 real hand-painted plants calibrated against actual trimmed non-transparent pixel bboxes
+ * so every stage (萌芽 -> 幼苗 -> 含苞 -> 盛放) sits naturally in any of the 8 pots.
+ */
 export const PLANTS: PlantDef[] = [
   {
     id: 'sakura',
@@ -15,7 +19,8 @@ export const PLANTS: PlantDef[] = [
     signaturePotId: 'blue_white',
     naturalWidth: 258,
     naturalHeight: 203,
-    displayHeight: 140,
+    displayHeight: 156,
+    anchorSinkRatio: 0.05,
   },
   {
     id: 'sunflower',
@@ -31,7 +36,8 @@ export const PLANTS: PlantDef[] = [
     signaturePotId: 'cat_cream',
     naturalWidth: 204,
     naturalHeight: 213,
-    displayHeight: 146,
+    displayHeight: 164,
+    anchorSinkRatio: 0.05,
   },
   {
     id: 'bear_paw',
@@ -47,7 +53,8 @@ export const PLANTS: PlantDef[] = [
     signaturePotId: 'celadon_crackle',
     naturalWidth: 221,
     naturalHeight: 169,
-    displayHeight: 118,
+    displayHeight: 138,
+    anchorSinkRatio: 0.08,
   },
   {
     id: 'pothos',
@@ -64,8 +71,8 @@ export const PLANTS: PlantDef[] = [
     signaturePotId: 'rattan_hanging',
     naturalWidth: 246,
     naturalHeight: 241,
-    displayHeight: 162,
-    anchorSinkRatio: 0.64,
+    displayHeight: 174,
+    anchorSinkRatio: 0.62,
   },
   {
     id: 'daisy',
@@ -81,8 +88,8 @@ export const PLANTS: PlantDef[] = [
     signaturePotId: 'terracotta',
     naturalWidth: 225,
     naturalHeight: 210,
-    displayHeight: 138,
-    anchorSinkRatio: 0.14,
+    displayHeight: 154,
+    anchorSinkRatio: 0.13,
   },
   {
     id: 'lavender',
@@ -98,7 +105,8 @@ export const PLANTS: PlantDef[] = [
     signaturePotId: 'stoneware',
     naturalWidth: 200,
     naturalHeight: 211,
-    displayHeight: 144,
+    displayHeight: 162,
+    anchorSinkRatio: 0.06,
   },
   {
     id: 'bamboo',
@@ -114,7 +122,8 @@ export const PLANTS: PlantDef[] = [
     signaturePotId: 'wood_barrel',
     naturalWidth: 220,
     naturalHeight: 218,
-    displayHeight: 148,
+    displayHeight: 164,
+    anchorSinkRatio: 0.06,
   },
   {
     id: 'mini_rose',
@@ -130,7 +139,8 @@ export const PLANTS: PlantDef[] = [
     signaturePotId: 'rose_scallop',
     naturalWidth: 232,
     naturalHeight: 202,
-    displayHeight: 140,
+    displayHeight: 156,
+    anchorSinkRatio: 0.08,
   },
 ];
 

@@ -1,5 +1,9 @@
 import type { PotDef } from '../types';
 
+/**
+ * All 8 real hand-painted pots calibrated by actual trimmed non-transparent pixel geometry
+ * so every tabletop pot shares harmonious visual mass on the wooden windowsill.
+ */
 export const POTS: PotDef[] = [
   {
     id: 'blue_white',
@@ -10,7 +14,7 @@ export const POTS: PotDef[] = [
     naturalWidth: 162,
     naturalHeight: 126,
     soilOffsetFromBottom: 108,
-    displayHeight: 84,
+    displayHeight: 94,
   },
   {
     id: 'cat_cream',
@@ -20,8 +24,8 @@ export const POTS: PotDef[] = [
     imagePath: 'assets/pots/cat_cream.png',
     naturalWidth: 141,
     naturalHeight: 124,
-    soilOffsetFromBottom: 109,
-    displayHeight: 86,
+    soilOffsetFromBottom: 107,
+    displayHeight: 96,
   },
   {
     id: 'celadon_crackle',
@@ -32,7 +36,7 @@ export const POTS: PotDef[] = [
     naturalWidth: 160,
     naturalHeight: 145,
     soilOffsetFromBottom: 128,
-    displayHeight: 92,
+    displayHeight: 98,
   },
   {
     id: 'rattan_hanging',
@@ -43,7 +47,7 @@ export const POTS: PotDef[] = [
     naturalWidth: 124,
     naturalHeight: 264,
     soilOffsetFromBottom: 87,
-    displayHeight: 174,
+    displayHeight: 245,
     hangingFriendly: true,
   },
   {
@@ -52,10 +56,10 @@ export const POTS: PotDef[] = [
     subtitle: '温润透气的手工红土素烧花盆',
     price: 24,
     imagePath: 'assets/pots/terracotta.png',
-    naturalWidth: 162,
-    naturalHeight: 137,
+    naturalWidth: 160,
+    naturalHeight: 136,
     soilOffsetFromBottom: 119,
-    displayHeight: 90,
+    displayHeight: 102,
   },
   {
     id: 'stoneware',
@@ -66,7 +70,7 @@ export const POTS: PotDef[] = [
     naturalWidth: 148,
     naturalHeight: 126,
     soilOffsetFromBottom: 109,
-    displayHeight: 86,
+    displayHeight: 96,
   },
   {
     id: 'wood_barrel',
@@ -77,7 +81,7 @@ export const POTS: PotDef[] = [
     naturalWidth: 145,
     naturalHeight: 124,
     soilOffsetFromBottom: 106,
-    displayHeight: 86,
+    displayHeight: 96,
   },
   {
     id: 'rose_scallop',
@@ -88,7 +92,7 @@ export const POTS: PotDef[] = [
     naturalWidth: 153,
     naturalHeight: 125,
     soilOffsetFromBottom: 106,
-    displayHeight: 86,
+    displayHeight: 96,
   },
 ];
 

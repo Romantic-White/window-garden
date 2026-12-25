@@ -26,16 +26,22 @@ export interface PotMetrics {
   height: number;
 }
 
+/** All extracted PNGs carry a uniform 4px transparent margin around content */
+const TRIM_PAD = 4;
+
 export function getPotMetrics(pot: PotDef, scale: number): PotMetrics {
-  const height = pot.displayHeight * scale;
-  const aspect = pot.naturalWidth / Math.max(1, pot.naturalHeight);
-  const width = height * aspect;
-  const soilRatio = pot.soilOffsetFromBottom / Math.max(1, pot.naturalHeight);
+  const contentW = Math.max(1, pot.naturalWidth - TRIM_PAD * 2);
+  const contentH = Math.max(1, pot.naturalHeight - TRIM_PAD * 2);
+  const contentHeight = pot.displayHeight * scale;
+  const pxScale = contentHeight / contentH;
+  const drawW = pot.naturalWidth * pxScale;
+  const drawH = pot.naturalHeight * pxScale;
+  const soilFromContentBot = Math.max(0, pot.soilOffsetFromBottom - TRIM_PAD);
   return {
-    soilY: -height * soilRatio,
-    rimHalfW: width * 0.42,
-    width,
-    height,
+    soilY: -soilFromContentBot * pxScale,
+    rimHalfW: (contentW * pxScale) * 0.44,
+    width: drawW,
+    height: drawH,
   };
 }
 
@@ -100,10 +106,11 @@ export function drawPot(
   if (isImageReady(img)) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
+    const bottomPadPx = (TRIM_PAD / Math.max(1, pot.naturalHeight)) * metrics.height;
     ctx.drawImage(
       img,
       -metrics.width * 0.5,
-      -metrics.height,
+      -metrics.height + bottomPadPx,
       metrics.width,
       metrics.height,
     );
