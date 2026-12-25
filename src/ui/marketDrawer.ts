@@ -75,6 +75,15 @@ export class MarketDrawer {
     }
   }
 
+  /** Lightweight live update on background dew/growth ticks without resetting scroll or dropping clicks */
+  syncLiveState(): void {
+    if (!this.isOpen) return;
+    const dewEl = this.root.querySelector<HTMLElement>('.drawer-dew-val');
+    if (dewEl) {
+      dewEl.textContent = `${this.store.state.dew} 露珠`;
+    }
+  }
+
   render(): void {
     if (!this.isOpen) {
       this.root.innerHTML = `
@@ -97,9 +106,9 @@ export class MarketDrawer {
         <div class="drawer-header">
           <div class="drawer-title-wrap">
             <h2 class="drawer-title">拾光花市</h2>
-            <span class="drawer-dew"><span class="dew-icon"></span>${this.store.state.dew} 露珠</span>
+            <span class="drawer-dew"><span class="dew-icon"></span><span class="drawer-dew-val">${this.store.state.dew} 露珠</span></span>
           </div>
-          <button class="drawer-close" data-action="close" title="关闭">×</button>
+          <button class="drawer-close" data-action="close" data-tip="关闭花市">×</button>
         </div>
         <div class="drawer-tabs">
           ${tabs

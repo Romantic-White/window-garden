@@ -7,7 +7,7 @@ const potThumbCache = new Map<string, string>();
 const plantThumbCache = new Map<string, string>();
 
 /**
- * Generates crisp offscreen HiDPI painterly thumbnails directly from potRenderer & plantRenderer
+ * Generates crisp offscreen HiDPI hand-inked thumbnails directly from potRenderer & plantRenderer
  * so Flower Market cards match the live window garden 1:1.
  */
 export function getPotThumbnail(potId: string): string {
@@ -17,8 +17,8 @@ export function getPotThumbnail(potId: string): string {
   if (!pot) return '';
 
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = 96;
-  const h = 96;
+  const w = 100;
+  const h = 100;
   const canvas = document.createElement('canvas');
   canvas.width = w * dpr;
   canvas.height = h * dpr;
@@ -27,7 +27,7 @@ export function getPotThumbnail(potId: string): string {
 
   ctx.scale(dpr, dpr);
   drawPot(ctx, pot, w * 0.5, h * 0.84, {
-    scale: 0.78,
+    scale: 0.76,
     moisture: 0.8,
     drawShadow: true,
   });
@@ -44,8 +44,8 @@ export function getPlantThumbnail(plantId: string): string {
   if (!plant) return '';
 
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = 104;
-  const h = 112;
+  const w = 108;
+  const h = 114;
   const canvas = document.createElement('canvas');
   canvas.width = w * dpr;
   canvas.height = h * dpr;
@@ -53,10 +53,9 @@ export function getPlantThumbnail(plantId: string): string {
   if (!ctx) return '';
 
   ctx.scale(dpr, dpr);
-  // Subtle neutral stoneware pedestal pot for plant preview
   const previewPot = POT_MAP['terracotta'];
-  const potY = plant.trailing ? h * 0.62 : h * 0.92;
-  const scale = plant.trailing ? 0.54 : 0.6;
+  const potY = plant.trailing ? h * 0.6 : h * 0.92;
+  const scale = plant.trailing ? 0.52 : 0.58;
   const metrics = drawPot(ctx, previewPot, w * 0.5, potY, {
     scale: scale * 0.82,
     moisture: 0.85,
@@ -68,7 +67,7 @@ export function getPlantThumbnail(plantId: string): string {
     growthProgress: 1.0,
     time: 0.8,
     phase: 0.5,
-    windStrength: 0.35,
+    windStrength: 0.32,
     potRimHalfW: metrics.rimHalfW,
   });
 

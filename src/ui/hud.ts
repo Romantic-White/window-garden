@@ -68,7 +68,7 @@ export class HudController {
               <span class="brand-title">拾光窗台</span>
               <span class="version-badge">v${APP_VERSION}</span>
             </div>
-            <div class="glass-pill dew-pill" title="阳光露珠点数">
+            <div class="glass-pill dew-pill" data-tip="阳光露珠点数">
               <span class="dew-icon"></span>
               <span>${this.store.state.dew}</span>
             </div>
@@ -99,10 +99,10 @@ export class HudController {
             </div>
 
             <div class="glass-pill segment-pill">
-              <button class="icon-btn ${soundOn ? 'active' : ''}" data-action="sound" title="环境白噪音与风铃">
+              <button class="icon-btn ${soundOn ? 'active' : ''}" data-action="sound" data-tip="环境白噪音与风铃">
                 ${soundOn ? '白噪音 · 开' : '静音'}
               </button>
-              <button class="icon-btn" data-action="zen" title="隐藏界面，纯粹赏景">纯粹赏景</button>
+              <button class="icon-btn" data-action="zen" data-tip="隐藏界面，纯粹赏景">纯粹赏景</button>
             </div>
           </div>
         </header>
@@ -114,16 +114,16 @@ export class HudController {
         }
 
         <nav class="hud-dock" aria-label="花园工具栏">
-          <button class="dock-btn ${this.wateringMode ? 'active' : ''}" data-action="water-mode">
+          <button class="dock-btn ${this.wateringMode ? 'active' : ''}" data-action="water-mode" data-tip="拿起浇水壶给窗台花草洒水">
             <span>浇水壶</span>
-            ${thirsty > 0 ? `<span class="dock-badge" title="需要润土的植物">${thirsty}</span>` : ''}
+            ${thirsty > 0 ? `<span class="dock-badge" data-tip="需要润土的植物">${thirsty}</span>` : ''}
           </button>
-          <button class="dock-btn" data-action="open-drawer" data-tab="plants">花市</button>
-          <button class="dock-btn" data-action="open-drawer" data-tab="arrange">换盆整理</button>
+          <button class="dock-btn" data-action="open-drawer" data-tab="plants" data-tip="逛一逛花草坊与花盆阁">花市</button>
+          <button class="dock-btn" data-action="open-drawer" data-tab="arrange" data-tip="自由换盆与调整摆放位置">换盆整理</button>
         </nav>
       </div>
 
-      <button class="zen-restore-btn" data-action="zen" title="退出纯粹赏景模式">退出赏景</button>
+      <button class="zen-restore-btn" data-action="zen" data-tip="退出纯粹赏景模式">退出赏景</button>
     `;
   }
 

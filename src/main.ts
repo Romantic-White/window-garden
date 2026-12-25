@@ -5,6 +5,7 @@ import { GardenStore } from './sim/garden';
 import { saveGardenState } from './sim/storage';
 import { HudController } from './ui/hud';
 import { MarketDrawer } from './ui/marketDrawer';
+import { initGameTooltips } from './ui/tooltip';
 
 function showToast(message: string): void {
   const root = document.getElementById('toast-root');
@@ -36,6 +37,7 @@ function bootstrap(): void {
   if (!canvas || !hudRoot || !drawerRoot) return;
 
   const store = new GardenStore();
+  initGameTooltips();
   // Always respect browser autoplay policy: start muted on fresh page load
   if (store.state.soundEnabled) {
     store.state.soundEnabled = false;
@@ -74,7 +76,7 @@ function bootstrap(): void {
 
   store.subscribe(() => {
     hud.render();
-    drawer.render();
+    drawer.syncLiveState();
   });
 
   // Welcome back offline summary toast if returning after a break
@@ -128,12 +130,9 @@ function bootstrap(): void {
       const { bonusDew } = store.petCat();
       sound.playCatPurr();
       renderer.triggerCatHeartBurst(hit.x, hit.y);
-      store.addFeedback(
-        hit.x,
-        hit.y - 26,
-        bonusDew > 0 ? `呼噜噜~ +${bonusDew} 露珠` : '呼噜噜~ 很惬意',
-        '#ffd9df',
-      );
+      if (bonusDew > 0) {
+        store.addFeedback(hit.x + 14, hit.y - 44, `+${bonusDew} 阳光露珠`, '#fff3bf');
+      }
       return;
     }
 
