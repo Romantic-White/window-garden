@@ -1,7 +1,58 @@
-import type { GardenSaveState } from '../types';
+import { PLANT_MAP } from '../data/plants';
+import { POT_MAP } from '../data/pots';
+import { SLOT_MAP } from '../data/slots';
+import type { GardenSaveState, PlantPlacement } from '../types';
 
 export const APP_VERSION = '0.1.0';
 const STORAGE_KEY = 'window-garden-save-v0.1.0';
+
+const LEGACY_PLANT_REMAP: Record<string, string> = {
+  sakura_bonsai: 'sakura',
+  white_daisy: 'daisy',
+  pink_rose: 'mini_rose',
+  ginkgo_bonsai: 'bamboo',
+  osmanthus: 'bamboo',
+  english_ivy: 'pothos',
+  monstera: 'pothos',
+  haworthia: 'bear_paw',
+  flowering_cactus: 'bear_paw',
+  marguerite: 'daisy',
+  lily_of_valley: 'daisy',
+  hyacinth: 'lavender',
+  plumbago: 'lavender',
+  red_tulip: 'mini_rose',
+  anthurium: 'mini_rose',
+  phalaenopsis: 'sakura',
+};
+
+const LEGACY_POT_REMAP: Record<string, string> = {
+  cream_cat: 'cat_cream',
+  matcha_crackle: 'celadon_crackle',
+  rattan_basket: 'rattan_hanging',
+  bamboo_basket: 'rattan_hanging',
+  wood_crate: 'wood_barrel',
+  sakura_glaze: 'rose_scallop',
+  cloud_porcelain: 'stoneware',
+  polka_glaze: 'celadon_crackle',
+  celadon_lotus: 'celadon_crackle',
+  red_clay_square: 'terracotta',
+  pumpkin_glaze: 'terracotta',
+  amber_urn: 'wood_barrel',
+  lemon_ceramic: 'cat_cream',
+  glass_moss_orb: 'stoneware',
+  hydro_glass: 'stoneware',
+  starry_navy: 'blue_white',
+};
+
+function mapPlantId(id: string): string | null {
+  const mapped = LEGACY_PLANT_REMAP[id] ?? id;
+  return PLANT_MAP[mapped] ? mapped : null;
+}
+
+function mapPotId(id: string): string | null {
+  const mapped = LEGACY_POT_REMAP[id] ?? id;
+  return POT_MAP[mapped] ? mapped : null;
+}
 
 export function createInitialState(): GardenSaveState {
   const now = Date.now();
@@ -9,20 +60,14 @@ export function createInitialState(): GardenSaveState {
     version: APP_VERSION,
     dew: 60,
     totalDewEarned: 60,
-    ownedPlantIds: ['pothos', 'sunflower', 'bear_paw', 'sakura_bonsai'],
-    ownedPotIds: [
-      'terracotta',
-      'blue_white',
-      'cream_cat',
-      'matcha_crackle',
-      'rattan_basket',
-    ],
+    ownedPlantIds: ['sakura', 'sunflower', 'bear_paw', 'pothos'],
+    ownedPotIds: ['blue_white', 'cat_cream', 'celadon_crackle', 'rattan_hanging'],
     unlockedSlotIds: ['sill-1', 'sill-2', 'sill-3', 'sill-4', 'hang-1'],
     placements: {
       'hang-1': {
         slotId: 'hang-1',
         plantId: 'pothos',
-        potId: 'rattan_basket',
+        potId: 'rattan_hanging',
         growthProgress: 1.0,
         moisture: 0.88,
         dewStored: 5,
@@ -33,7 +78,7 @@ export function createInitialState(): GardenSaveState {
       },
       'sill-1': {
         slotId: 'sill-1',
-        plantId: 'sakura_bonsai',
+        plantId: 'sakura',
         potId: 'blue_white',
         growthProgress: 1.0,
         moisture: 0.84,
@@ -46,7 +91,7 @@ export function createInitialState(): GardenSaveState {
       'sill-2': {
         slotId: 'sill-2',
         plantId: 'sunflower',
-        potId: 'cream_cat',
+        potId: 'cat_cream',
         growthProgress: 1.0,
         moisture: 0.72,
         dewStored: 6,
@@ -58,14 +103,14 @@ export function createInitialState(): GardenSaveState {
       'sill-3': {
         slotId: 'sill-3',
         plantId: 'bear_paw',
-        potId: 'matcha_crackle',
-        growthProgress: 0.48,
+        potId: 'celadon_crackle',
+        growthProgress: 0.88,
         moisture: 0.42,
         dewStored: 3,
         dewFraction: 0.2,
         careEvent: null,
         careTimer: 55,
-        plantedAt: now - 90_000,
+        plantedAt: now - 160_000,
       },
     },
     timeMode: 'auto',
@@ -82,23 +127,64 @@ export function loadGardenState(): GardenSaveState {
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw) as Partial<GardenSaveState>;
     const fallback = createInitialState();
+
+    const ownedPlantIds = Array.isArray(parsed.ownedPlantIds)
+      ? Array.from(
+          new Set([
+            ...fallback.ownedPlantIds,
+            ...parsed.ownedPlantIds
+              .map(mapPlantId)
+              .filter((id): id is string => id !== null),
+          ]),
+        )
+      : fallback.ownedPlantIds;
+
+    const ownedPotIds = Array.isArray(parsed.ownedPotIds)
+      ? Array.from(
+          new Set([
+            ...fallback.ownedPotIds,
+            ...parsed.ownedPotIds
+              .map(mapPotId)
+              .filter((id): id is string => id !== null),
+          ]),
+        )
+      : fallback.ownedPotIds;
+
+    const unlockedSlotIds = Array.isArray(parsed.unlockedSlotIds)
+      ? Array.from(
+          new Set([
+            ...fallback.unlockedSlotIds,
+            ...parsed.unlockedSlotIds.filter((sid) => Boolean(SLOT_MAP[sid])),
+          ]),
+        )
+      : fallback.unlockedSlotIds;
+
+    const placements: Record<string, PlantPlacement> = {};
+    if (parsed.placements && typeof parsed.placements === 'object') {
+      for (const [sid, p] of Object.entries(parsed.placements)) {
+        if (!SLOT_MAP[sid] || !p) continue;
+        const pid = mapPlantId(p.plantId);
+        const potId = mapPotId(p.potId);
+        if (!pid || !potId) continue;
+        placements[sid] = {
+          ...p,
+          slotId: sid,
+          plantId: pid,
+          potId,
+        };
+      }
+    } else {
+      Object.assign(placements, fallback.placements);
+    }
+
     return {
       ...fallback,
       ...parsed,
       version: APP_VERSION,
-      ownedPlantIds: Array.isArray(parsed.ownedPlantIds)
-        ? parsed.ownedPlantIds
-        : fallback.ownedPlantIds,
-      ownedPotIds: Array.isArray(parsed.ownedPotIds)
-        ? parsed.ownedPotIds
-        : fallback.ownedPotIds,
-      unlockedSlotIds: Array.isArray(parsed.unlockedSlotIds)
-        ? parsed.unlockedSlotIds
-        : fallback.unlockedSlotIds,
-      placements:
-        parsed.placements && typeof parsed.placements === 'object'
-          ? parsed.placements
-          : fallback.placements,
+      ownedPlantIds,
+      ownedPotIds,
+      unlockedSlotIds,
+      placements,
       lastSavedAt:
         typeof parsed.lastSavedAt === 'number' ? parsed.lastSavedAt : Date.now(),
     };

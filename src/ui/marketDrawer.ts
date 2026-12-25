@@ -2,7 +2,11 @@ import type { GardenSoundscape } from '../audio/soundscape';
 import { PLANT_MAP, PLANTS } from '../data/plants';
 import { POT_MAP, POTS } from '../data/pots';
 import { SLOT_MAP, SLOTS } from '../data/slots';
-import { getPlantThumbnail, getPotThumbnail } from '../render/thumbnail';
+import {
+  getPlantFoliageThumbnail,
+  getPlantThumbnail,
+  getPotThumbnail,
+} from '../render/thumbnail';
 import type { GardenStore } from '../sim/garden';
 import { getGrowthStage, STAGE_NAMES, type PlantCategory } from '../types';
 
@@ -18,8 +22,8 @@ export class MarketDrawer {
   private activeTab: DrawerTab = 'plants';
   private plantFilter: '全部' | PlantCategory = '全部';
   private selectedSlotId = 'sill-1';
-  private draftPlantId = 'pothos';
-  private draftPotId = 'terracotta';
+  private draftPlantId = 'sakura';
+  private draftPotId = 'blue_white';
 
   constructor(
     root: HTMLElement,
@@ -70,8 +74,8 @@ export class MarketDrawer {
       this.draftPlantId = existing.plantId;
       this.draftPotId = existing.potId;
     } else {
-      this.draftPlantId = this.store.state.ownedPlantIds[0] ?? 'pothos';
-      this.draftPotId = this.store.state.ownedPotIds[0] ?? 'terracotta';
+      this.draftPlantId = this.store.state.ownedPlantIds[0] ?? 'sakura';
+      this.draftPotId = this.store.state.ownedPotIds[0] ?? 'blue_white';
     }
   }
 
@@ -304,7 +308,7 @@ export class MarketDrawer {
             if (!p) return '';
             return `
               <button class="mini-pick ${this.draftPlantId === pid ? 'selected' : ''}" data-action="pick-plant" data-id="${pid}">
-                <img src="${getPlantThumbnail(pid)}" alt="${p.name}" />
+                <img src="${getPlantFoliageThumbnail(pid)}" alt="${p.name}" />
                 <span>${p.name}</span>
               </button>
             `;

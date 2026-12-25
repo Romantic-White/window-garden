@@ -1,7 +1,7 @@
 export type TimePeriod = 'dawn' | 'afternoon' | 'dusk' | 'night';
 export type TimeMode = 'auto' | TimePeriod;
 export type WeatherMode = 'sunny' | 'rain' | 'breeze';
-export type SlotKind = 'sill' | 'shelf' | 'hanging';
+export type SlotKind = 'sill' | 'hanging';
 export type PlantCategory = '观叶' | '花卉' | '多肉' | '木本';
 
 export interface PotDef {
@@ -9,27 +9,14 @@ export interface PotDef {
   name: string;
   subtitle: string;
   price: number;
-  style:
-    | 'terracotta'
-    | 'blue_white'
-    | 'cream_cat'
-    | 'polka_glaze'
-    | 'matcha_crackle'
-    | 'red_clay_square'
-    | 'glass_moss_orb'
-    | 'rattan_basket'
-    | 'sakura_glaze'
-    | 'starry_navy'
-    | 'wood_crate'
-    | 'pumpkin_glaze'
-    | 'bamboo_basket'
-    | 'hydro_glass'
-    | 'amber_urn'
-    | 'cloud_porcelain'
-    | 'celadon_lotus'
-    | 'lemon_ceramic';
-  primaryColor: string;
-  accentColor: string;
+  imagePath: string;
+  /** Natural pixel dimensions of the extracted transparent pot PNG */
+  naturalWidth: number;
+  naturalHeight: number;
+  /** Pixel distance from bottom of pot PNG up to the center of the soil opening */
+  soilOffsetFromBottom: number;
+  /** Visual draw height in scene units at scale = 1.0 */
+  displayHeight: number;
   hangingFriendly?: boolean;
 }
 
@@ -43,15 +30,19 @@ export interface PlantDef {
   growthSeconds: number; // total seconds from stage 0 to full bloom (stage 3)
   description: string;
   trailing?: boolean;
-  palette: {
-    stem: string;
-    leaf: string;
-    leafLight: string;
-    leafDark: string;
-    bloom: string;
-    bloomAccent: string;
-    center: string;
-  };
+  /** Real transparent foliage-only PNG path */
+  plantImagePath: string;
+  /** Real transparent signature potted combo PNG path (for market print cards & seamless full-bloom pairs) */
+  comboImagePath: string;
+  /** Signature matching pot ID from the hand-painted sheet */
+  signaturePotId: string;
+  /** Natural pixel dimensions of the extracted foliage PNG */
+  naturalWidth: number;
+  naturalHeight: number;
+  /** Visual draw height in scene units at scale = 1.0 (full bloom) */
+  displayHeight: number;
+  /** Vertical anchor offset ratio (0 = bottom of plant PNG sits at soil center, >0 shifts down slightly for trailing vines) */
+  anchorSinkRatio?: number;
 }
 
 export interface SlotDef {
@@ -59,13 +50,13 @@ export interface SlotDef {
   name: string;
   kind: SlotKind;
   unlockCost: number;
-  /** Normalized horizontal position relative to canvas width (0..1) */
+  /** Normalized horizontal coordinate relative to bg-sill.jpg width (0..1) */
   nx: number;
-  /** Normalized vertical anchor relative to canvas height (0..1) */
+  /** Normalized vertical anchor relative to bg-sill.jpg height (0..1) */
   ny: number;
   /** Relative scale factor for pot & plant */
   scale: number;
-  /** Optional cord length (normalized height) for hanging slots */
+  /** Hanging drop distance in normalized bg-sill.jpg height (hanging slots only) */
   cordLength?: number;
 }
 

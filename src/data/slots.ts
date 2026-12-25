@@ -1,10 +1,10 @@
 import type { SlotDef } from '../types';
 
 /**
- * 10 curated placement spots across the cozy window:
- * - 5 Main Wooden Sill slots (left-to-right, leaving right corner for the sleeping cat!)
- * - 2 Upper Wooden Wall Shelf slots (left & right upper interior brackets)
- * - 3 Hanging Macramé Hook slots (top window lintel)
+ * 6 curated placement spots mapped directly onto the hand-painted bg-sill.jpg (1344x756):
+ * - 4 spacious tabletop sill spots across the sunlit left & center oak windowsill
+ *   (leaving the far right corner free for the real hand-painted sleeping kitten!)
+ * - 2 upper hanging hook spots near the top wooden window frame
  */
 export const SLOTS: SlotDef[] = [
   {
@@ -13,92 +13,55 @@ export const SLOTS: SlotDef[] = [
     kind: 'sill',
     unlockCost: 0,
     nx: 0.215,
-    ny: 0.742,
-    scale: 1.0,
+    ny: 0.86,
+    scale: 0.96,
   },
   {
     id: 'sill-2',
-    name: '主窗台 · 左中',
+    name: '主窗台 · 暖阳位',
     kind: 'sill',
     unlockCost: 0,
-    nx: 0.355,
-    ny: 0.748,
-    scale: 1.04,
+    nx: 0.345,
+    ny: 0.872,
+    scale: 1.0,
   },
   {
     id: 'sill-3',
     name: '主窗台 · 中央',
     kind: 'sill',
     unlockCost: 0,
-    nx: 0.505,
-    ny: 0.744,
-    scale: 1.02,
-  },
-  {
-    id: 'sill-4',
-    name: '主窗台 · 右中',
-    kind: 'sill',
-    unlockCost: 0,
-    nx: 0.648,
-    ny: 0.748,
+    nx: 0.475,
+    ny: 0.862,
     scale: 0.98,
   },
   {
-    id: 'sill-5',
-    name: '主窗台 · 晨光角',
+    id: 'sill-4',
+    name: '主窗台 · 伴猫角',
     kind: 'sill',
-    unlockCost: 45,
-    nx: 0.125,
-    ny: 0.752,
-    scale: 0.92,
+    unlockCost: 0,
+    nx: 0.598,
+    ny: 0.868,
+    scale: 0.94,
   },
   {
     id: 'hang-1',
-    name: '窗框挂钩 · 左',
+    name: '窗框吊钩 · 左',
     kind: 'hanging',
     unlockCost: 0,
-    nx: 0.27,
-    ny: 0.34,
-    scale: 0.86,
-    cordLength: 0.21,
+    nx: 0.365,
+    ny: 0.044,
+    scale: 0.96,
+    cordLength: 0.355,
   },
   {
     id: 'hang-2',
-    name: '窗框挂钩 · 中',
+    name: '窗框吊钩 · 右',
     kind: 'hanging',
-    unlockCost: 55,
-    nx: 0.5,
-    ny: 0.305,
-    scale: 0.82,
-    cordLength: 0.175,
-  },
-  {
-    id: 'hang-3',
-    name: '窗框挂钩 · 右',
-    kind: 'hanging',
-    unlockCost: 65,
-    nx: 0.725,
-    ny: 0.345,
-    scale: 0.86,
-    cordLength: 0.215,
-  },
-  {
-    id: 'shelf-1',
-    name: '墙面木搁板 · 左',
-    kind: 'shelf',
-    unlockCost: 50,
-    nx: 0.068,
-    ny: 0.455,
-    scale: 0.76,
-  },
-  {
-    id: 'shelf-2',
-    name: '墙面木搁板 · 右',
-    kind: 'shelf',
-    unlockCost: 60,
-    nx: 0.932,
-    ny: 0.455,
-    scale: 0.76,
+    unlockCost: 45,
+    nx: 0.628,
+    ny: 0.044,
+    scale: 0.94,
+    cordLength: 0.345,
   },
 ];
 
