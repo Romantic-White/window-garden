@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="wg-sky" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#FDF8EE" />
+      <stop offset="100%" stop-color="#F1E3C9" />
+    </linearGradient>
+    <radialGradient id="wg-sun" cx="0.76" cy="0.24" r="0.42">
+      <stop offset="0%" stop-color="#FFE79E" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#FFE79E" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="wg-sill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#DEA978" />
+      <stop offset="100%" stop-color="#C28856" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#wg-sky)" />
+  <rect width="512" height="512" rx="112" fill="url(#wg-sun)" />
+  <!-- Window Arch Frame Accent -->
+  <path d="M96 392V210C96 122 168 58 256 58s160 64 160 152v182" fill="none" stroke="#D2BA99" stroke-width="14" stroke-linecap="round" />
+  <path d="M256 64v324M104 226h304" stroke="#DFCBB0" stroke-width="8" opacity="0.7" />
+  <!-- Warm Oak Windowsill -->
+  <rect x="52" y="388" width="408" height="48" rx="20" fill="url(#wg-sill)" stroke="#5C4738" stroke-width="10" />
+  <!-- Stem & Botanical Leaves -->
+  <path d="M256 262V150" stroke="#5A8C4E" stroke-width="18" stroke-linecap="round" />
+  <path d="M256 226c-76-8-114-66-86-102 44-10 96 32 86 102z" fill="#72AB5F" stroke="#4E3B2E" stroke-width="10" stroke-linejoin="round" />
+  <path d="M256 206c76-14 114-72 82-104-44-8-92 34-82 104z" fill="#8BC272" stroke="#4E3B2E" stroke-width="10" stroke-linejoin="round" />
+  <path d="M256 154c-14-36-2-64 20-70 18 18 14 52-20 70z" fill="#9FD282" stroke="#4E3B2E" stroke-width="9" stroke-linejoin="round" />
+  <!-- Terracotta Pot -->
+  <path d="M168 274h176l-24 114H192z" fill="#CC7A54" stroke="#5C4738" stroke-width="10" stroke-linejoin="round" />
+  <rect x="148" y="246" width="216" height="42" rx="16" fill="#DE8E68" stroke="#5C4738" stroke-width="10" />
+  <!-- Golden Sunlit Dewdrop -->
+  <circle cx="372" cy="144" r="22" fill="#FFE07D" stroke="#A67428" stroke-width="7" />
+  <circle cx="366" cy="137" r="6" fill="#FFFDF4" />
+</svg>

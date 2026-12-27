@@ -7,6 +7,7 @@ import { HudController } from './ui/hud';
 import { MarketDrawer } from './ui/marketDrawer';
 import { SaveManagerModal } from './ui/saveModal';
 import { initGameTooltips } from './ui/tooltip';
+import { subscribeFullscreenChange } from './ui/fullscreen';
 
 function showToast(message: string): void {
   const root = document.getElementById('toast-root');
@@ -166,6 +167,9 @@ function bootstrap(): void {
   window.addEventListener('resize', () => renderer.resize());
   window.addEventListener('orientationchange', () => {
     window.setTimeout(() => renderer.resize(), 80);
+  });
+  subscribeFullscreenChange(() => {
+    window.setTimeout(() => renderer.resize(), 60);
   });
   window.addEventListener('beforeunload', () => saveGardenState(store.state));
   document.addEventListener('visibilitychange', () => {

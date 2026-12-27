@@ -3,6 +3,14 @@ import type { GardenStore } from '../sim/garden';
 import { APP_VERSION } from '../sim/storage';
 import type { TimeMode, TimePeriod, WeatherMode } from '../types';
 import type { DrawerTab, MarketDrawer } from './marketDrawer';
+import {
+  FULLSCREEN_ENTER_SVG,
+  FULLSCREEN_EXIT_SVG,
+  isFullscreenActive,
+  isFullscreenSupported,
+  subscribeFullscreenChange,
+  toggleFullscreen,
+} from './fullscreen';
 
 export interface HudCallbacks {
   onToggleZen: () => void;
@@ -104,6 +112,9 @@ export class HudController {
         this.render();
       }
     });
+    subscribeFullscreenChange(() => {
+      this.render();
+    });
     this.render();
   }
 
@@ -120,6 +131,8 @@ export class HudController {
 
     const timeMeta = TIME_META[activePeriod];
     const weatherMeta = WEATHER_META[weather];
+    const fsSupported = isFullscreenSupported();
+    const fsActive = isFullscreenActive();
 
     const timeOptions: Array<{ id: TimeMode; label: string; tip: string }> = [
       { id: 'auto', label: '自动', tip: '自动天色\n随本机时间自然流转晨/午/夕/夜' },
@@ -170,6 +183,11 @@ export class HudController {
               </button>
               <button type="button" class="icon-btn util-desktop-btn" data-action="open-save" data-tip="窗台存档\n复制存档码或导入导出本地窗台">存档</button>
               <button type="button" class="icon-btn" data-action="zen" data-tip="纯粹赏景模式\n隐藏界面，静赏窗台微光">赏景</button>
+              ${
+                fsSupported
+                  ? `<button type="button" class="icon-btn fs-util-btn ${fsActive ? 'active' : ''}" data-action="fullscreen" aria-pressed="${fsActive}" aria-label="${fsActive ? '退出全屏' : '全屏'}" data-tip="${fsActive ? '退出全屏模式' : '全屏沉浸赏景'}"><span class="fs-icon" aria-hidden="true">${fsActive ? FULLSCREEN_EXIT_SVG : FULLSCREEN_ENTER_SVG}</span><span class="util-label-full">${fsActive ? '退出全屏' : '全屏'}</span></button>`
+                  : ''
+              }
             </div>
           </div>
         </header>
@@ -211,12 +229,17 @@ export class HudController {
               </div>
             </div>
 
-            <div class="atmo-footer-row">
+            <div class="atmo-footer-row ${fsSupported ? 'has-fs' : ''}">
               <button type="button" class="atmo-util-btn ${soundOn ? 'active' : ''}" data-action="sound">
                 ${soundOn ? '♪ 白噪音已开' : '✕ 当前静音'}
               </button>
               <button type="button" class="atmo-util-btn" data-action="open-save">存档备份</button>
               <button type="button" class="atmo-util-btn" data-action="zen">纯粹赏景</button>
+              ${
+                fsSupported
+                  ? `<button type="button" class="atmo-util-btn ${fsActive ? 'active' : ''}" data-action="fullscreen">${fsActive ? '退出全屏' : '全屏显示'}</button>`
+                  : ''
+              }
             </div>
           </section>
         `
@@ -339,6 +362,9 @@ export class HudController {
       case 'zen':
         this.atmosphereOpen = false;
         this.callbacks.onToggleZen();
+        break;
+      case 'fullscreen':
+        void toggleFullscreen().then(() => this.render());
         break;
       case 'open-drawer': {
         this.atmosphereOpen = false;
