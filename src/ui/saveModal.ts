@@ -35,6 +35,8 @@ export class SaveManagerModal {
   private importInputText = '';
   private statusHint: { kind: 'info' | 'ok' | 'error'; text: string } | null = null;
   private pendingPreview: ValidImportPreview | null = null;
+  private openToken = 0;
+  private verifyToken = 0;
 
   constructor(
     root: HTMLElement,
@@ -58,11 +60,23 @@ export class SaveManagerModal {
 
   open(): void {
     this.isOpen = true;
-    this.exportCode = encodeSaveCode(this.store.state);
+    const token = ++this.openToken;
+    this.exportCode = '';
     this.importInputText = '';
     this.statusHint = null;
     this.pendingPreview = null;
     this.render();
+    void encodeSaveCode(this.store.state).then((code) => {
+      if (!this.isOpen || token !== this.openToken) return;
+      this.exportCode = code;
+      const ta = this.root.querySelector<HTMLTextAreaElement>('#wg-export-code');
+      const tag = this.root.querySelector<HTMLElement>('[data-role="wg-code-meta"]');
+      if (ta) ta.value = code;
+      if (tag) {
+        const isV2 = code.startsWith('WGARD2:');
+        tag.textContent = `${isV2 ? '精简压缩' : '标准码'} · ${code.length} 字符`;
+      }
+    });
   }
 
   close(): void {
@@ -101,7 +115,11 @@ export class SaveManagerModal {
           <section class="save-section">
             <div class="save-section-head">
               <span class="save-section-title">当前窗台存档概览</span>
-              <span class="save-section-tag">导出 / 备份</span>
+              <span class="save-section-tag tnum" data-role="wg-code-meta">${
+                this.exportCode
+                  ? `${this.exportCode.startsWith('WGARD2:') ? '精简压缩' : '标准码'} · ${this.exportCode.length} 字符`
+                  : '生成中…'
+              }</span>
             </div>
             <div class="save-stats-grid">
               <div class="save-stat-cell">
@@ -130,7 +148,7 @@ export class SaveManagerModal {
               rows="3"
               spellcheck="false"
               autocomplete="off"
-            >${escapeHtml(this.exportCode)}</textarea>
+            >${escapeHtml(this.exportCode || '正在压缩生成精简存档码…')}</textarea>
 
             <div class="save-btn-row">
               <button class="action-btn save-btn-flex" type="button" data-save-action="copy-code" data-tip="将单行存档码复制到剪贴板">复制存档码</button>
@@ -142,7 +160,7 @@ export class SaveManagerModal {
           <section class="save-section">
             <div class="save-section-head">
               <span class="save-section-title">导入已有存档</span>
-              <span class="save-section-tag">校验后覆盖</span>
+              <span class="save-section-tag">兼容 WGARD2 / 旧版 WGARD1 / .json</span>
             </div>
 
             <div class="save-btn-row save-import-tools">
@@ -163,7 +181,7 @@ export class SaveManagerModal {
               rows="3"
               spellcheck="false"
               autocomplete="off"
-              placeholder="在此粘贴 WGARD1:... 存档码，或粘贴导出的 .json 文本"
+              placeholder="在此粘贴 WGARD2: / 旧版 WGARD1: 存档码，或粘贴导出的 .json 文本"
             >${escapeHtml(this.importInputText)}</textarea>
 
             <div class="save-btn-row">
@@ -213,6 +231,7 @@ export class SaveManagerModal {
   private handleInput(e: Event): void {
     const target = e.target as HTMLElement | null;
     if (target && target.id === 'wg-import-input') {
+      this.verifyToken++;
       this.importInputText = (target as HTMLTextAreaElement).value;
       if (this.pendingPreview || this.statusHint) {
         this.pendingPreview = null;
@@ -235,7 +254,7 @@ export class SaveManagerModal {
     try {
       const text = await file.text();
       this.importInputText = text;
-      this.verifyAndPreview(text);
+      await this.verifyAndPreview(text);
     } catch {
       this.pendingPreview = null;
       this.statusHint = {
@@ -246,8 +265,10 @@ export class SaveManagerModal {
     }
   }
 
-  private verifyAndPreview(rawText: string): void {
-    const result = parseSaveImport(rawText);
+  private async verifyAndPreview(rawText: string): Promise<void> {
+    const token = ++this.verifyToken;
+    const result = await parseSaveImport(rawText);
+    if (!this.isOpen || token !== this.verifyToken) return;
     if (!result.ok) {
       this.pendingPreview = null;
       this.statusHint = { kind: 'error', text: result.error };
@@ -270,12 +291,12 @@ export class SaveManagerModal {
         this.close();
         break;
       case 'copy-code': {
-        this.exportCode = encodeSaveCode(this.store.state);
+        this.exportCode = await encodeSaveCode(this.store.state);
         const copied = await copyTextWithFallback(this.exportCode);
         if (copied) {
           this.statusHint = {
             kind: 'ok',
-            text: '存档码已复制到剪贴板，可随时粘贴保存或发往其他设备。',
+            text: `存档码已复制（${this.exportCode.length} 字符），可随时粘贴保存或发往其他设备。`,
           };
           this.onToast('窗台存档码已复制');
         } else {
@@ -331,7 +352,7 @@ export class SaveManagerModal {
             return;
           }
           this.importInputText = clipText;
-          this.verifyAndPreview(clipText);
+          await this.verifyAndPreview(clipText);
         } catch {
           this.statusHint = {
             kind: 'info',
@@ -345,7 +366,7 @@ export class SaveManagerModal {
         const ta = this.root.querySelector<HTMLTextAreaElement>('#wg-import-input');
         const text = ta ? ta.value : this.importInputText;
         this.importInputText = text;
-        this.verifyAndPreview(text);
+        await this.verifyAndPreview(text);
         break;
       }
       case 'clear-import': {
