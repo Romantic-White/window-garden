@@ -3,7 +3,7 @@ import { POT_MAP } from '../data/pots';
 import { SLOT_MAP } from '../data/slots';
 import type { GardenSaveState, PlantPlacement } from '../types';
 
-export const APP_VERSION = '0.1.1';
+export const APP_VERSION = '0.1.2';
 export const STORAGE_KEY = 'window-garden-save-v0.1.0';
 
 const LEGACY_PLANT_REMAP: Record<string, string> = {
