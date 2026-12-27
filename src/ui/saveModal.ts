@@ -106,19 +106,19 @@ export class SaveManagerModal {
             <div class="save-stats-grid">
               <div class="save-stat-cell">
                 <span class="save-stat-label">阳光露珠</span>
-                <strong class="save-stat-val">${cur.dew}</strong>
+                <strong class="save-stat-val tnum">${cur.dew}</strong>
               </div>
               <div class="save-stat-cell">
                 <span class="save-stat-label">在养盆栽</span>
-                <strong class="save-stat-val">${cur.placedCount} / ${SLOTS.length}</strong>
+                <strong class="save-stat-val tnum">${cur.placedCount} / ${SLOTS.length}</strong>
               </div>
               <div class="save-stat-cell">
                 <span class="save-stat-label">已解锁花草</span>
-                <strong class="save-stat-val">${cur.ownedPlantsCount} / ${PLANTS.length}</strong>
+                <strong class="save-stat-val tnum">${cur.ownedPlantsCount} / ${PLANTS.length}</strong>
               </div>
               <div class="save-stat-cell">
                 <span class="save-stat-label">已解锁花盆</span>
-                <strong class="save-stat-val">${cur.ownedPotsCount} / ${POTS.length}</strong>
+                <strong class="save-stat-val tnum">${cur.ownedPotsCount} / ${POTS.length}</strong>
               </div>
             </div>
 

@@ -64,7 +64,25 @@ export function initGameTooltips(): void {
 
     const reveal = () => {
       if (activeTarget !== target || !target.isConnected) return;
-      tipEl.textContent = text;
+      const lines = text
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (lines.length <= 1) {
+        tipEl.textContent = text;
+      } else {
+        tipEl.innerHTML = lines
+          .map((line, idx) => {
+            const safe = line
+              .replace(/&/g, '&amp;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;');
+            return idx === 0
+              ? `<div class="tip-head">${safe}</div>`
+              : `<div class="tip-row">${safe}</div>`;
+          })
+          .join('');
+      }
       tipEl.style.left = '-9999px';
       tipEl.style.top = '-9999px';
       tipEl.classList.add('visible');

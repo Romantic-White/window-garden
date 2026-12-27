@@ -388,12 +388,113 @@ export class SceneRenderer {
   }
 
   private getBgRect(): BgRect {
+    const isPortrait = this.height > this.width;
+    const isShortLandscape = !isPortrait && this.height < 560;
+
+    // Mobile Portrait (e.g. 390×844): frame all sill pots, hanging hooks & sleeping cat cleanly
+    // inside the safe vertical corridor between slim top HUD and bottom action dock.
+    if (isPortrait) {
+      const visibleSpanX = 0.88; // ix 0.06..0.94 captures left sconce, all 5 sill pots, shelves, hooks & sleeping cat
+      const safeTop = 64;
+      const safeBottom = 92;
+      const safeH = Math.max(220, this.height - safeTop - safeBottom);
+      const scaleByW = this.width / (BG_W * visibleSpanX);
+      const scaleByH = safeH / BG_H;
+      const scale = Math.min(scaleByW, scaleByH);
+      const w = BG_W * scale;
+      const h = BG_H * scale;
+      const x = this.width * 0.5 - 0.5 * w;
+      const y = safeTop + (safeH - h) * 0.48;
+      return { x, y, w, h, scale };
+    }
+
+    // Mobile Landscape (e.g. 844×390, 740×360): keep hanging pots & oak sill clear of HUD bars
+    if (isShortLandscape) {
+      const bottomClearance = 56;
+      const topClearance = 8;
+      const availH = Math.max(220, this.height - topClearance - bottomClearance);
+      const scale = Math.min(this.width / BG_W, availH / (BG_H * 0.94));
+      const w = BG_W * scale;
+      const h = BG_H * scale;
+      const x = (this.width - w) * 0.5;
+      const y = topClearance + (availH - h) * 0.45;
+      return { x, y, w, h, scale };
+    }
+
+    // Desktop (>=1024px) & Tablet Landscape: preserve original full-bleed cover framing
     const scale = Math.max(this.width / BG_W, this.height / BG_H);
     const w = BG_W * scale;
     const h = BG_H * scale;
     const x = (this.width - w) * 0.42;
     const y = (this.height - h) * 0.72;
     return { x, y, w, h, scale };
+  }
+
+  private drawSeamlessRoomBackdrop(
+    ctx: CanvasRenderingContext2D,
+    bgImg: HTMLImageElement,
+    bg: BgRect,
+  ): void {
+    // Base warm cream-oak gradient backdrop
+    const baseGrad = ctx.createLinearGradient(0, 0, 0, this.height);
+    baseGrad.addColorStop(0, '#eee1c8');
+    baseGrad.addColorStop(0.55, '#ead9bc');
+    baseGrad.addColorStop(1, '#9d724c');
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    // Seamless vertical ceiling / curtain extension above bg.y (for portrait framing)
+    if (bg.y > 0) {
+      ctx.drawImage(bgImg, 0, 0, BG_W, 18, bg.x, 0, bg.w, bg.y + 2);
+      const topFade = ctx.createLinearGradient(0, 0, 0, bg.y);
+      topFade.addColorStop(0, 'rgba(241, 229, 204, 0.45)');
+      topFade.addColorStop(1, 'rgba(241, 229, 204, 0)');
+      ctx.fillStyle = topFade;
+      ctx.fillRect(0, 0, this.width, bg.y + 1);
+    }
+
+    // Seamless oak desk apron extension below bg.y + bg.h (for portrait & short landscape framing)
+    const botY = bg.y + bg.h;
+    if (botY < this.height) {
+      ctx.drawImage(
+        bgImg,
+        0,
+        BG_H - 22,
+        BG_W,
+        22,
+        bg.x,
+        botY - 2,
+        bg.w,
+        this.height - botY + 4,
+      );
+      const botShade = ctx.createLinearGradient(0, botY, 0, this.height);
+      botShade.addColorStop(0, 'rgba(92, 62, 38, 0.04)');
+      botShade.addColorStop(1, 'rgba(72, 47, 28, 0.34)');
+      ctx.fillStyle = botShade;
+      ctx.fillRect(0, botY, this.width, this.height - botY);
+    }
+
+    // Seamless left/right plaster wall + oak sill extensions (for ultra-wide short landscape)
+    if (bg.x > 0) {
+      ctx.drawImage(bgImg, 0, 0, 20, BG_H, 0, bg.y, bg.x + 2, bg.h);
+      if (bg.y > 0) {
+        ctx.drawImage(bgImg, 0, 0, 20, 18, 0, 0, bg.x + 2, bg.y + 2);
+      }
+      if (botY < this.height) {
+        ctx.drawImage(bgImg, 0, BG_H - 22, 20, 22, 0, botY - 2, bg.x + 2, this.height - botY + 4);
+      }
+    }
+    const rightX = bg.x + bg.w;
+    if (rightX < this.width) {
+      const remW = this.width - rightX + 2;
+      ctx.drawImage(bgImg, BG_W - 20, 0, 20, BG_H, rightX - 2, bg.y, remW, bg.h);
+      if (bg.y > 0) {
+        ctx.drawImage(bgImg, BG_W - 20, 0, 20, 18, rightX - 2, 0, remW, bg.y + 2);
+      }
+      if (botY < this.height) {
+        ctx.drawImage(bgImg, BG_W - 20, BG_H - 22, 20, 22, rightX - 2, botY - 2, remW, this.height - botY + 4);
+      }
+    }
   }
 
   private bgToScreen(bg: BgRect, ix: number, iy: number): { x: number; y: number } {
@@ -467,13 +568,21 @@ export class SceneRenderer {
     this.overlayAnchors = [];
     const bg = this.getBgRect();
     const windStrength = weather === 'breeze' ? 1.85 : weather === 'rain' ? 1.3 : 1.0;
-    const unitScale = clamp(bg.scale * 0.96, 0.74, 1.32);
+    const isDesktopFraming = this.width >= 1024 && this.height >= 560;
+    const unitScale = isDesktopFraming
+      ? clamp(bg.scale * 0.96, 0.74, 1.32)
+      : this.height > this.width
+        ? clamp(bg.scale * 1.06, 0.36, 1.32)
+        : clamp(bg.scale * 1.0, 0.36, 1.32);
 
-    // 1. Real Hand-Painted Watercolor Window Sill Background
+    // 1. Real Hand-Painted Watercolor Window Sill Background (+ seamless room framing on mobile)
     const bgImg = getBgSillImage();
     if (isImageReady(bgImg)) {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
+      if (bg.x > 0 || bg.y > 0 || bg.x + bg.w < this.width || bg.y + bg.h < this.height) {
+        this.drawSeamlessRoomBackdrop(ctx, bgImg, bg);
+      }
       ctx.drawImage(bgImg, bg.x, bg.y, bg.w, bg.h);
     } else {
       ctx.fillStyle = '#f5eedc';
@@ -1284,31 +1393,32 @@ export class SceneRenderer {
       // Cozy cream hand-inked speech bubble for kitten quotes!
       ctx.save();
       ctx.globalAlpha = popAlpha;
-      ctx.font = `600 ${Math.round(13 * scale)}px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif`;
+      const bubbleScale = Math.max(scale, 0.78);
+      ctx.font = `600 ${Math.round(13 * bubbleScale)}px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif`;
       const textW = ctx.measureText(this.catQuote).width;
-      const padX = 12 * scale;
+      const padX = 12 * bubbleScale;
       const bw = textW + padX * 2;
-      const bh = 28 * scale;
+      const bh = 28 * bubbleScale;
 
       ctx.fillStyle = '#fbf6ea';
       ctx.beginPath();
-      ctx.roundRect(bx - bw * 0.5, by - bh * 0.5, bw, bh, 12 * scale);
+      ctx.roundRect(bx - bw * 0.5, by - bh * 0.5, bw, bh, 12 * bubbleScale);
       ctx.fill();
-      setInkStroke(ctx, 1.8 * scale, INK_DARK);
+      setInkStroke(ctx, 1.8 * bubbleScale, INK_DARK);
       ctx.stroke();
 
       // Tiny tail pointer toward kitten head
       ctx.fillStyle = '#fbf6ea';
       ctx.beginPath();
-      ctx.moveTo(bx - 10 * scale, by + bh * 0.5 - 1);
-      ctx.lineTo(bx - 16 * scale, by + bh * 0.5 + 8 * scale);
-      ctx.lineTo(bx - 1 * scale, by + bh * 0.5 - 1);
+      ctx.moveTo(bx - 10 * bubbleScale, by + bh * 0.5 - 1);
+      ctx.lineTo(bx - 16 * bubbleScale, by + bh * 0.5 + 8 * bubbleScale);
+      ctx.lineTo(bx - 1 * bubbleScale, by + bh * 0.5 - 1);
       ctx.closePath();
       ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(bx - 10 * scale, by + bh * 0.5);
-      ctx.lineTo(bx - 16 * scale, by + bh * 0.5 + 8 * scale);
-      ctx.lineTo(bx - 1 * scale, by + bh * 0.5);
+      ctx.moveTo(bx - 10 * bubbleScale, by + bh * 0.5);
+      ctx.lineTo(bx - 16 * bubbleScale, by + bh * 0.5 + 8 * bubbleScale);
+      ctx.lineTo(bx - 1 * bubbleScale, by + bh * 0.5);
       ctx.stroke();
 
       ctx.fillStyle = INK_DARK;
@@ -1321,7 +1431,7 @@ export class SceneRenderer {
       const zx = catHead.x - (16 + zCycle * 14) * scale;
       const zy = catHead.y - (8 + zCycle * 24) * scale;
       const zAlpha = Math.sin(zCycle * Math.PI) * 0.82;
-      drawComicPopText(ctx, 'z', zx, zy, 13 * scale, zAlpha, '#fffaf0', INK_MID);
+      drawComicPopText(ctx, 'z', zx, zy, Math.max(10, 13 * scale), zAlpha, '#fffaf0', INK_MID);
     }
 
     this.hitRegions.push({
@@ -1329,8 +1439,8 @@ export class SceneRenderer {
       priority: 2,
       x: catCenter.x,
       y: catCenter.y,
-      rx: 148 * bg.scale,
-      ry: 86 * bg.scale,
+      rx: Math.max(46, 148 * bg.scale),
+      ry: Math.max(36, 86 * bg.scale),
     });
   }
 

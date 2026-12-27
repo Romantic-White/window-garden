@@ -12,10 +12,33 @@ import {
   getGrowthStage,
   STAGE_NAMES,
   type PlantCategory,
+  type PlantDef,
   type PotCategory,
+  type PotDef,
 } from '../types';
 
 export type DrawerTab = 'plants' | 'pots' | 'slots' | 'arrange' | 'notes';
+
+function getPlantRarity(plant: PlantDef): { label: string; tone: 'leaf' | 'water' | 'honey' | 'terra' } {
+  if (plant.price === 0) return { label: '常伴', tone: 'leaf' };
+  if (plant.price <= 30) return { label: '清雅', tone: 'water' };
+  if (plant.price <= 50) return { label: '珍藏', tone: 'honey' };
+  return { label: '名品', tone: 'terra' };
+}
+
+function getPlantHabit(plant: PlantDef): string {
+  if (plant.trailing) return '垂蔓喜润';
+  if (plant.category === '多肉') return '耐旱喜阳';
+  if (plant.category === '木本') return '微景盆栽';
+  return '向阳花开';
+}
+
+function getPotRarity(pot: PotDef): { label: string; tone: 'leaf' | 'water' | 'honey' | 'terra' } {
+  if (pot.price === 0) return { label: '常备', tone: 'leaf' };
+  if (pot.price <= 30) return { label: '手作', tone: 'water' };
+  if (pot.price <= 50) return { label: '雅器', tone: 'honey' };
+  return { label: '珍釉', tone: 'terra' };
+}
 
 const PLANT_GROUPS: Array<{ cat: PlantCategory; label: string }> = [
   { cat: '花卉', label: '花卉 · 芬芳繁花' },
@@ -126,10 +149,10 @@ export class MarketDrawer {
 
     const claimable = this.store.getClaimableGoalCount();
     const tabs: Array<{ id: DrawerTab; label: string; dot?: number }> = [
-      { id: 'plants', label: '花草坊' },
+      { id: 'plants', label: '花草图鉴' },
       { id: 'pots', label: '花盆阁' },
       { id: 'slots', label: '扩建' },
-      { id: 'arrange', label: '换盆' },
+      { id: 'arrange', label: '摆置' },
       { id: 'notes', label: '手记', dot: claimable },
     ];
 
@@ -138,10 +161,10 @@ export class MarketDrawer {
       <aside class="market-drawer open" role="dialog" aria-label="拾光花市与窗台手记">
         <div class="drawer-header">
           <div class="drawer-title-wrap">
-            <h2 class="drawer-title">拾光花市</h2>
-            <span class="drawer-dew"><span class="dew-icon"></span><span class="drawer-dew-val">${this.store.state.dew} 露珠</span></span>
+            <h2 class="drawer-title">拾光花谱</h2>
+            <span class="drawer-dew"><span class="dew-icon"></span><span class="drawer-dew-val tnum">${this.store.state.dew} 露珠</span></span>
           </div>
-          <button class="drawer-close" data-action="close" data-tip="关闭花市">×</button>
+          <button type="button" class="drawer-close" data-action="close" data-tip="关闭花谱">×</button>
         </div>
         <div class="drawer-tabs drawer-tabs-5">
           ${tabs
@@ -217,7 +240,7 @@ export class MarketDrawer {
                 <button class="cat-accordion-header" data-action="toggle-plant-group" data-cat="${group.cat}">
                   <span class="cat-accordion-title">${group.label}</span>
                   <span class="cat-accordion-right">
-                    <span class="cat-count-pill">已藏 ${ownedCount}/${items.length}</span>
+                    <span class="cat-count-pill tnum">已藏 ${ownedCount}/${items.length}</span>
                     <span class="cat-chevron">${expanded ? '▾' : '▸'}</span>
                   </span>
                 </button>
@@ -231,23 +254,32 @@ export class MarketDrawer {
                           const owned = this.store.state.ownedPlantIds.includes(plant.id);
                           const canAfford = this.store.state.dew >= plant.price;
                           const thumb = getPlantThumbnail(plant.id);
+                          const rarity = getPlantRarity(plant);
+                          const habit = getPlantHabit(plant);
+                          const mins = Math.round(plant.growthSeconds / 60);
                           return `
-                            <div class="item-card">
+                            <article class="item-card">
                               <div class="thumb-stage">
                                 <img class="thumb-img" src="${thumb}" alt="${plant.name}" />
                               </div>
                               <div class="item-head">
                                 <span class="item-name">${plant.name}</span>
-                                <span class="item-tag">${plant.trailing ? '垂蔓' : plant.category}</span>
                               </div>
-                              <p class="item-desc">${plant.description}</p>
-                              <div class="item-meta">盛放产露 ${plant.dewRate}/分 · 成长约 ${Math.round(plant.growthSeconds / 60)} 分钟</div>
+                              <div class="card-tag-row">
+                                <span class="rarity-pill is-${rarity.tone}">${rarity.label}</span>
+                                <span class="habit-pill">${habit}</span>
+                              </div>
+                              <div class="card-stats-row">
+                                <span class="card-stat-chip">产露 <strong class="tnum">+${plant.dewRate}/分</strong></span>
+                                <span class="card-stat-chip">成长 <strong class="tnum">${mins}分</strong></span>
+                              </div>
+                              <div class="card-quote">${plant.description}</div>
                               ${
                                 owned
-                                  ? `<button class="action-btn owned" disabled>已收藏 · 可自由种植</button>`
-                                  : `<button class="action-btn" data-action="buy-plant" data-id="${plant.id}" ${canAfford ? '' : 'disabled'}>领养 · ${plant.price} 露珠</button>`
+                                  ? `<button type="button" class="action-btn owned" disabled>已收藏 · 可自由摆置</button>`
+                                  : `<button type="button" class="action-btn tnum" data-action="buy-plant" data-id="${plant.id}" ${canAfford ? '' : 'disabled'}>领养 · ${plant.price} 露珠</button>`
                               }
-                            </div>
+                            </article>
                           `;
                         })
                         .join('')}
@@ -301,7 +333,7 @@ export class MarketDrawer {
                 <button class="cat-accordion-header" data-action="toggle-pot-group" data-cat="${group.cat}">
                   <span class="cat-accordion-title">${group.label}</span>
                   <span class="cat-accordion-right">
-                    <span class="cat-count-pill">已藏 ${ownedCount}/${items.length}</span>
+                    <span class="cat-count-pill tnum">已藏 ${ownedCount}/${items.length}</span>
                     <span class="cat-chevron">${expanded ? '▾' : '▸'}</span>
                   </span>
                 </button>
@@ -315,22 +347,26 @@ export class MarketDrawer {
                           const owned = this.store.state.ownedPotIds.includes(pot.id);
                           const canAfford = this.store.state.dew >= pot.price;
                           const thumb = getPotThumbnail(pot.id);
+                          const rarity = getPotRarity(pot);
                           return `
-                            <div class="item-card">
+                            <article class="item-card">
                               <div class="thumb-stage">
                                 <img class="thumb-img" src="${thumb}" alt="${pot.name}" />
                               </div>
                               <div class="item-head">
                                 <span class="item-name">${pot.name}</span>
-                                ${pot.hangingFriendly ? '<span class="item-tag">宜悬吊</span>' : ''}
                               </div>
-                              <p class="item-desc">${pot.subtitle}</p>
+                              <div class="card-tag-row">
+                                <span class="rarity-pill is-${rarity.tone}">${rarity.label}</span>
+                                <span class="habit-pill">${pot.hangingFriendly ? '台摆/悬吊' : pot.hasCatEars ? '猫耳萌款' : pot.category}</span>
+                              </div>
+                              <div class="card-quote">${pot.subtitle}</div>
                               ${
                                 owned
-                                  ? `<button class="action-btn owned" disabled>已收藏 · 可自由换盆</button>`
-                                  : `<button class="action-btn" data-action="buy-pot" data-id="${pot.id}" ${canAfford ? '' : 'disabled'}>购入 · ${pot.price} 露珠</button>`
+                                  ? `<button type="button" class="action-btn owned" disabled>已收藏 · 可自由换盆</button>`
+                                  : `<button type="button" class="action-btn tnum" data-action="buy-pot" data-id="${pot.id}" ${canAfford ? '' : 'disabled'}>购入 · ${pot.price} 露珠</button>`
                               }
-                            </div>
+                            </article>
                           `;
                         })
                         .join('')}
@@ -351,7 +387,11 @@ export class MarketDrawer {
     const unlockedCount = this.store.state.unlockedSlotIds.length;
     return `
       <div class="notes-intro">
-        已解锁 <strong>${unlockedCount}/${SLOTS.length}</strong> 处窗台、木质花架与吊篮位，解锁后可用「一键摆满」轻松打造满窗花园。
+        <div class="card-tag-row">
+          <span class="rarity-pill is-leaf tnum">已解锁 ${unlockedCount}/${SLOTS.length}</span>
+          <span class="habit-pill">窗台 · 花架 · 吊篮</span>
+        </div>
+        <div class="card-quote">解锁更多角落后，可用「一键随心摆满」轻松打造错落满窗花园。</div>
       </div>
       <div class="slot-list">
         ${SLOTS.map((slot) => {
@@ -360,24 +400,32 @@ export class MarketDrawer {
           const plantName = placement ? PLANT_MAP[placement.plantId]?.name : null;
           const potName = placement ? POT_MAP[placement.potId]?.name : null;
           const canAfford = this.store.state.dew >= slot.unlockCost;
+          const statusBadge = unlocked
+            ? plantName
+              ? `<span class="rarity-pill is-leaf">在养</span>`
+              : `<span class="rarity-pill is-water">空位</span>`
+            : `<span class="habit-pill">待扩建</span>`;
           return `
             <div class="slot-row">
-              <div>
-                <div class="slot-row-title">${slot.name}</div>
+              <div class="slot-row-main">
+                <div class="slot-row-head">
+                  <span class="slot-row-title">${slot.name}</span>
+                  ${statusBadge}
+                </div>
                 <div class="slot-row-sub">
                   ${
                     unlocked
                       ? plantName
-                        ? `当前摆放：${plantName} · ${potName}`
-                        : '已解锁 · 空置中，点选即可即时摆上'
-                      : '解锁后即可增添一处错落摆放空间'
+                        ? `${plantName} × ${potName}`
+                        : '点选摆置即可放上喜爱的花草'
+                      : '解锁后增添一处错落摆放空间'
                   }
                 </div>
               </div>
               ${
                 unlocked
-                  ? `<button class="chip-btn active" data-action="goto-slot" data-slot="${slot.id}">换盆</button>`
-                  : `<button class="action-btn" style="width:auto;padding:7px 14px;" data-action="unlock-slot" data-slot="${slot.id}" ${canAfford ? '' : 'disabled'}>扩建 · ${slot.unlockCost} 露珠</button>`
+                  ? `<button type="button" class="chip-btn active" data-action="goto-slot" data-slot="${slot.id}">摆置</button>`
+                  : `<button type="button" class="action-btn tnum" style="width:auto;padding:7px 14px;" data-action="unlock-slot" data-slot="${slot.id}" ${canAfford ? '' : 'disabled'}>扩建 · ${slot.unlockCost} 露珠</button>`
               }
             </div>
           `;
@@ -434,29 +482,49 @@ export class MarketDrawer {
 
       ${
         placement
-          ? `
+          ? (() => {
+              const pDef = PLANT_MAP[placement.plantId];
+              const potDef = POT_MAP[placement.potId];
+              const rarity = pDef ? getPlantRarity(pDef) : { label: '常伴', tone: 'leaf' as const };
+              const habit = pDef ? getPlantHabit(pDef) : '向阳花开';
+              const growthPct = Math.round(placement.growthProgress * 100);
+              const moistPct = Math.round(placement.moisture * 100);
+              return `
         <div class="repot-status-card">
           <div class="item-head">
-            <span class="item-name">${PLANT_MAP[placement.plantId]?.name ?? ''} · ${POT_MAP[placement.potId]?.name ?? ''}</span>
+            <span class="item-name">${pDef?.name ?? ''} × ${potDef?.name ?? ''}</span>
             <span class="item-tag">${STAGE_NAMES[stageIdx]}</span>
+          </div>
+          <div class="card-tag-row">
+            <span class="rarity-pill is-${rarity.tone}">${rarity.label}</span>
+            <span class="habit-pill">${habit}</span>
+            ${pDef ? `<span class="card-stat-chip">产露 <strong class="tnum">+${pDef.dewRate}/分</strong></span>` : ''}
           </div>
           <div class="progress-row">
             <span>生长进度</span>
-            <span>${Math.round(placement.growthProgress * 100)}%</span>
+            <span class="tnum">${growthPct}%</span>
           </div>
-          <div class="bar-track"><div class="bar-fill" style="width:${Math.round(placement.growthProgress * 100)}%"></div></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${growthPct}%"></div></div>
           <div class="progress-row">
             <span>土壤湿润度</span>
-            <span>${Math.round(placement.moisture * 100)}%</span>
+            <span class="tnum">${moistPct}%</span>
           </div>
-          <div class="bar-track"><div class="bar-fill water" style="width:${Math.round(placement.moisture * 100)}%"></div></div>
+          <div class="bar-track"><div class="bar-fill water" style="width:${moistPct}%"></div></div>
+          ${pDef ? `<div class="card-quote" style="margin-top:8px;">${pDef.description}</div>` : ''}
           <div class="repot-actions">
-            <button class="action-btn" data-action="water-current">顺手润土</button>
-            <button class="chip-btn" data-action="clear-slot">收起空出</button>
+            <button type="button" class="action-btn" data-action="water-current">顺手润土</button>
+            <button type="button" class="chip-btn" data-action="clear-slot">收起空出</button>
           </div>
         </div>
-      `
-          : `<div class="repot-status-card"><div class="slot-row-sub">此位置暂未摆放花草，点击下方任意花草或花盆即刻摆上窗台。</div></div>`
+      `;
+            })()
+          : `<div class="repot-status-card">
+              <div class="card-tag-row">
+                <span class="rarity-pill is-water">空置中</span>
+                <span class="habit-pill">${currentSlot?.name ?? '窗台位'}</span>
+              </div>
+              <div class="card-quote">点击下方任意花草或花盆即可立刻摆上窗台。</div>
+            </div>`
       }
 
       <div class="pair-preview-card">
@@ -464,9 +532,17 @@ export class MarketDrawer {
           <canvas class="pair-preview-canvas" width="220" height="220" aria-label="实时搭配预览"></canvas>
         </div>
         <div class="pair-preview-info">
-          <div class="pair-preview-badge">实时预览 · 所见即所得</div>
+          <div class="card-tag-row">
+            <span class="pair-preview-badge">实时预览</span>
+            <span class="rarity-pill is-${getPlantRarity(draftPlant).tone}">${getPlantRarity(draftPlant).label}</span>
+            <span class="habit-pill">${getPlantHabit(draftPlant)}</span>
+          </div>
           <div class="pair-preview-title">${draftPlant.name} × ${draftPot.name}</div>
-          <div class="pair-preview-sub">在下方展开下拉面板点选即刻换上；只换花盆保留原有成长进度。</div>
+          <div class="card-stats-row">
+            <span class="card-stat-chip">产露 <strong class="tnum">+${draftPlant.dewRate}/分</strong></span>
+            <span class="card-stat-chip">成长 <strong class="tnum">${Math.round(draftPlant.growthSeconds / 60)}分</strong></span>
+          </div>
+          <div class="pair-preview-sub">只换花盆将完整保留原有成长进度。</div>
         </div>
       </div>
 
@@ -566,7 +642,11 @@ export class MarketDrawer {
     const claimedCount = this.store.state.claimedGoalIds.length;
     return `
       <div class="notes-intro">
-        记录窗台上的温柔小风景（已印章 <strong>${claimedCount}/${JOURNAL_GOALS.length}</strong>），达成即可领取阳光露珠，慢慢把 9 个角落摆满吧。
+        <div class="card-tag-row">
+          <span class="rarity-pill is-honey tnum">已印章 ${claimedCount}/${JOURNAL_GOALS.length}</span>
+          <span class="habit-pill">达成领露珠</span>
+        </div>
+        <div class="card-quote">记录窗台上的温柔小风景，慢慢把 9 处角落填满绿意。</div>
       </div>
       <div class="journal-list">
         ${JOURNAL_GOALS.map((goal) => {
@@ -578,7 +658,7 @@ export class MarketDrawer {
               <div class="journal-card-main">
                 <div class="item-head">
                   <span class="item-name">${goal.title}</span>
-                  <span class="item-tag">${claimed ? '已盖章' : status.progressText}</span>
+                  <span class="item-tag tnum">${claimed ? '已盖章' : status.progressText}</span>
                 </div>
                 <p class="journal-desc">${goal.description}</p>
               </div>
@@ -587,8 +667,8 @@ export class MarketDrawer {
                   claimed
                     ? `<span class="journal-stamp">已收录</span>`
                     : canClaim
-                      ? `<button class="action-btn" data-action="claim-goal" data-id="${goal.id}">领取 +${goal.rewardDew}</button>`
-                      : `<span class="journal-reward">+${goal.rewardDew} 露珠</span>`
+                      ? `<button type="button" class="action-btn tnum" data-action="claim-goal" data-id="${goal.id}">领取 +${goal.rewardDew}</button>`
+                      : `<span class="journal-reward tnum">+${goal.rewardDew} 露珠</span>`
                 }
               </div>
             </div>

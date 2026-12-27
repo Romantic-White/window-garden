@@ -164,6 +164,9 @@ function bootstrap(): void {
   });
 
   window.addEventListener('resize', () => renderer.resize());
+  window.addEventListener('orientationchange', () => {
+    window.setTimeout(() => renderer.resize(), 80);
+  });
   window.addEventListener('beforeunload', () => saveGardenState(store.state));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
